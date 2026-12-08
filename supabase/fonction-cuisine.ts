@@ -54,13 +54,13 @@ async function pexels(q: string): Promise<Ph[]> {
 async function openverse(q: string): Promise<Ph[]> {
   const j = await getJson("https://api.openverse.org/v1/images/?page_size=8&mature=false&category=photograph&q=" + encodeURIComponent(q), UA);
   return (j?.results || []).filter((p: any) => p.url && /^https:/.test(p.url))
-    .map((p: any) => ({ url: p.url, thumb: p.thumbnail || p.url, author: p.creator || "", link: p.foreign_landing_url || "", source: p.provider === "flickr" ? "Flickr" : "Openverse" }));
+    .map((p: any) => ({ url: p.url, thumb: p.provider === "flickr" ? String(p.url).replace(/_b\.jpg$/, "_n.jpg") : (p.thumbnail || p.url), author: p.creator || "", link: p.foreign_landing_url || "", source: p.provider === "flickr" ? "Flickr" : "Openverse" }));
 }
 async function commons(q: string): Promise<Ph[]> {
   const j = await getJson("https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=8&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=1024&gsrsearch=" + encodeURIComponent(q + " filetype:bitmap"), UA);
   return Object.values(j?.query?.pages || {}).sort((a: any, b: any) => a.index - b.index)
     .map((p: any) => { const i = p.imageinfo?.[0] || {}; const a = String(i.extmetadata?.Artist?.value || "").replace(/<[^>]*>/g, "").trim();
-      const t = (i.thumburl || "").replace(/\/\d+px-/, "/400px-");
+      const t = (i.thumburl || "").replace(/\/\d+px-/, "/500px-");
       return { url: i.thumburl || i.url, thumb: t || i.thumburl || i.url, author: a.slice(0, 60), link: i.descriptionurl || "", source: "Wikimedia" }; })
     .filter((p: Ph) => p.url && /^https:/.test(p.url));
 }
@@ -84,6 +84,7 @@ function b64(buf: Uint8Array) { let s = ""; for (let i = 0; i < buf.length; i +=
 async function thumbData(p: Ph) {
   try {
     const r = await fetch(p.thumb, { headers: UA, signal: AbortSignal.timeout(6000) });
+    if (!r.ok) (dbg.codes ||= [] as unknown[] as any).push(r.status);
     const t = (r.headers.get("content-type") || "").split(";")[0];
     if (!r.ok || !["image/jpeg", "image/png", "image/webp", "image/gif"].includes(t)) return null;
     const buf = new Uint8Array(await r.arrayBuffer());
@@ -92,11 +93,13 @@ async function thumbData(p: Ph) {
   } catch { return null; }
 }
 // L'IA regarde les photos et renvoie, dans l'ordre, celles qui montrent vraiment le plat
+const dbg: Record<string, unknown> = {};
 async function pick(list: Ph[], dish: string): Promise<Ph[]> {
   const key = Deno.env.get("ANTHROPIC_API_KEY");
   if (!key || !list.length) return list;
   const imgs = await Promise.all(list.map(thumbData));
   const ok = list.map((p, i) => ({ p, d: imgs[i] })).filter((x) => x.d);
+  dbg.trouvees = list.length; dbg.telechargees = ok.length; dbg.echecs = list.filter((_, i) => !imgs[i]).map((p) => p.thumb).slice(0, 5);
   if (!ok.length) return [];
   const content: unknown[] = [];
   ok.forEach((x, i) => { content.push({ type: "text", text: `Photo ${i}:` }); content.push({ type: "image", source: { type: "base64", media_type: x.d!.type, data: x.d!.data } }); });
@@ -105,11 +108,12 @@ async function pick(list: Ph[], dish: string): Promise<Ph[]> {
     const r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: VISION_MODEL, max_tokens: 200, messages: [{ role: "user", content }] }),
+      body: JSON.stringify({ model: VISION_MODEL, max_tokens: 1500, messages: [{ role: "user", content }] }),
     });
     const j = await r.json();
-    if (!r.ok) { console.error("tri des photos :", r.status, JSON.stringify(j).slice(0, 300)); return []; }
+    if (!r.ok) { dbg.erreur_ia = JSON.stringify(j).slice(0, 300); console.error("tri des photos :", r.status, dbg.erreur_ia); return []; }
     const t = (j.content || []).map((c: any) => c.text || "").join("");
+    dbg.reponse_ia = t.slice(0, 300); dbg.fin = j.stop_reason; dbg.blocs = (j.content || []).map((c: any) => c.type); dbg.modele = j.model;
     const m = t.match(/\{[\s\S]*\}/);
     const idx: number[] = m ? (JSON.parse(m[0]).ok || []) : [];
     return idx.filter((i) => Number.isInteger(i) && ok[i]).map((i) => ok[i].p);
@@ -198,6 +202,14 @@ Deno.serve(async (req) => {
   const action = new URL(req.url).searchParams.get("action");
   try {
     if (action === "key") return json({ publicKey: (await config()).public_key });
+    if (action === "debugphoto") {
+      const cfg = await config();
+      if (req.headers.get("x-cron-token") !== cfg.cron_token) return json({ error: "interdit" }, 403);
+      const u = new URL(req.url).searchParams;
+      for (const k of Object.keys(dbg)) delete dbg[k];
+      const res = await photo(u.get("q") || "bacon pasta", u.get("n") || "", 0);
+      return json({ res, dbg });
+    }
 
     if (action === "cron" && req.method === "POST") {
       const cfg = await config();
