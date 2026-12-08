@@ -8,8 +8,10 @@ Appli à part entière, séparée de Budget et de Camion : ses propres tables et
 - **Recettes** : l'IA propose une recette avec ce qu'il y a en stock, avec une photo du plat ; « Mes plats » garde les recettes et les plats créés à la main.
 - **Planning** : la semaine midi et soir avec ses plats, et un menu proposé par l'IA à côté. Rappel du congélateur (notification la veille, deux jours avant ou le jour même, à l'heure choisie sur chaque téléphone).
 
+- **Liste partagée** : chaque personne a son compte ; avec le code du foyer (en bas de l'appli), on partage le même stock, les mêmes courses, plats et planning.
+
 Fichiers :
-- `index.html` : toute l'appli (données dans la table `cuisine_docs`)
+- `index.html` : toute l'appli (données dans la table `cuisine_docs`, rangées par foyer : `cuisine_foyers`, `cuisine_membres`)
 - `config.js` : URL et clé publique Supabase
 - `supabase/cuisine.sql` : tables et réveil du rappel (déjà appliqués)
 - `supabase/fonction-cuisine.ts` : fonction Supabase `Cuisine` (recettes de l'IA, photos Pexels, rappel du congélateur).

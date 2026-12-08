@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#7F9C88">
+<meta name="theme-color" content="#FBF6F2">
 <title>Cuisine</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -12,8 +12,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="config.js"></script>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f6f5f1,#161615);--card:light-dark(#ffffff,#1f1e1c);--ink:light-dark(#2d2c29,#ebe9e3);--mute:light-dark(#8c8981,#9a978f);--line:light-dark(#ebe8e1,#2c2b28);--acc:light-dark(#7f9c88,#9db9a5);
---red:light-dark(#c4806f,#dba193);--redbg:light-dark(#f8efeb,#2a211e);--grn:light-dark(#7f9c88,#9db9a5);--grnbg:light-dark(#f1f5f1,#1c241e);--blu:light-dark(#5f86a3,#8fb2cc);--blubg:light-dark(#eef3f7,#1b2228)}
+:root{color-scheme:light dark;--bg:light-dark(#fbf6f2,#1a1716);--card:light-dark(#ffffff,#241f1e);--ink:light-dark(#3b3230,#efe7e4);--mute:light-dark(#9c8f8b,#a3958f);--line:light-dark(#f1e6e0,#342c2a);--acc:light-dark(#e2906e,#f0ab8d);--acctx:light-dark(#ffffff,#2a1c16);
+--red:light-dark(#d27587,#eaa0ae);--redbg:light-dark(#fcedf0,#2e1f23);--grn:light-dark(#5fa68e,#93cdb9);--grnbg:light-dark(#e9f5f0,#1c2925);--blu:light-dark(#7d86cc,#aab1ea);--blubg:light-dark(#eef0fb,#1f2133);--pch:light-dark(#fdeee6,#33241e)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Manrope,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -29,7 +29,7 @@ h1{margin:0;font-size:26px;font-weight:700;letter-spacing:-.02em;line-height:1.1
 .sum{margin:6px 0 0;font-size:14px;color:var(--mute)}
 .sum b{color:var(--red);font-weight:600}.sum b.ok{color:var(--grn)}
 .link{border:0;background:none;color:var(--mute);font-weight:600;font-size:14px;padding:8px 6px;min-height:40px}
-.tabs{display:flex;gap:4px;margin-top:12px;background:var(--line);border-radius:14px;padding:4px}
+.tabs{display:flex;gap:4px;margin-top:12px;background:var(--pch);border-radius:14px;padding:4px}
 .tabs button{flex:1;border:0;background:none;border-radius:11px;padding:6px 2px;min-height:52px;font-size:12px;font-weight:600;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:3px;position:relative}
 .tabs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .tabs button[aria-current=page]{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.06)}
@@ -63,7 +63,7 @@ li.no .qty span{color:var(--red)}
 .addf input:focus-visible{outline:0}
 .addf select{padding:0 6px;border:0;border-radius:10px;background:var(--bg);min-height:42px;font-size:14px;color:var(--mute);max-width:130px}
 @media(max-width:520px){.addf{flex-wrap:wrap}.addf input{flex-basis:100%}.addf select{flex:1;max-width:none}}
-.btn{border:0;border-radius:12px;background:var(--acc);color:#fff;font-weight:600;padding:0 16px;min-height:44px}
+.btn{border:0;border-radius:12px;background:var(--acc);color:var(--acctx);font-weight:600;padding:0 16px;min-height:44px}
 .btn.soft{background:var(--grnbg);color:var(--grn)}
 .btn.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line)}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
@@ -148,17 +148,19 @@ li.day{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;padding:12
 <main>
   <section class="panel" id="login" hidden>
     <h3>Connexion</h3>
-    <p class="meta">Utilise le même compte que tes applis Budget et Camion. Tes données de cuisine restent à part.</p>
+    <p class="meta">Connecte-toi avec ton compte, ou crée-en un si c'est ta première fois. Tes données de cuisine restent à part de tes autres applis.</p>
     <form id="loginF">
       <label class="field"><input id="lEmail" type="email" autocomplete="email" placeholder="E-mail" required></label>
       <label class="field"><input id="lPass" type="password" autocomplete="current-password" placeholder="Mot de passe" required></label>
-      <div class="row"><button class="btn" id="lBtn">Se connecter</button></div>
+      <div class="row"><button class="btn" id="lBtn">Se connecter</button><button type="button" class="btn ghost" id="sBtn">Créer un compte</button></div>
       <p class="msg" id="lMsg"></p>
     </form>
   </section>
   <div id="view"></div>
   <section class="panel" id="account" hidden>
-    <p class="meta" id="who" style="margin:0"></p>
+    <h3 style="font-size:17px">Liste partagée</h3>
+    <div id="share"><p class="meta">Chargement…</p></div>
+    <p class="meta" id="who" style="margin:16px 0 0"></p>
     <div class="row"><button class="btn ghost" id="logout">Se déconnecter</button></div>
   </section>
 </main>
@@ -171,7 +173,7 @@ li.day{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;padding:12
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CFG=window.CUISINE_CONFIG||{};
-const LS_KEY='cuisine-v1',SESS_KEY='cuisine-session',REM_KEY='cuisine-rappel';
+const LS_KEY='cuisine-v1',SESS_KEY='cuisine-session',REM_KEY='cuisine-rappel',FOYER_KEY='cuisine-foyer';
 const FN=(CFG.url||'')+'/functions/v1/Cuisine';
 const CATS=[['frais','Frigo'],['legumes','Fruits & légumes'],['epicerie','Placard'],['surgele','Congélateur'],['autre','Autres']];
 const TYPES=['Rapide','Plat complet','Léger','Végétarien','Dessert'];
@@ -179,7 +181,8 @@ const DAYS=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
 const BASICS=['sel','poivre','huile','eau','huile d olive'];
 const OFFS=[[1,'La veille'],[2,'Deux jours avant'],[0,'Le jour même']];
 
-let store={docs:{},pending:{},pulledOnce:false},session=null,busySync=false,syncT=null,syncErr='';
+let store={docs:{},pending:{},pulledOnce:false},session=null,busySync=false,syncT=null,syncErr='',foyer=null,foyerInfo=null,joinArmed=false,shareMsg='';
+try{foyer=localStorage.getItem(FOYER_KEY)||null}catch(e){}
 let al=new Map(),pl=new Map(),plan=new Map(),iaw=new Map(),dec=new Map();
 let tab=['stock','courses','recettes','planning'].includes(new URLSearchParams(location.search).get('vue'))?new URLSearchParams(location.search).get('vue'):'stock';
 let editing=false,lastUndo=null,toastT=null,openPlat=null,rType='Rapide',rPers=2,cur=null,busy='',pMode='moi',aiErr='';
@@ -236,8 +239,17 @@ async function fn(action,opts){
   return j;
 }
 const ts=x=>{const t=Date.parse(x);return isNaN(t)?0:t};
+const rpc=async(name,body)=>(await api('rpc/'+name,'POST',body||{})).json();
+function setFoyer(id){
+  if(id===foyer)return;
+  foyer=id;try{localStorage.setItem(FOYER_KEY,id)}catch(e){}
+  store={docs:{},pending:{},pulledOnce:false};lsSave();refresh();
+}
+async function loadFoyerInfo(){try{foyerInfo=await rpc('cuisine_infos_foyer')}catch(e){}renderShare()}
 async function pull(){
-  const rows=await (await api('cuisine_docs?select=coll,id,data,updated_at,deleted&limit=5000')).json();
+  const id=await rpc('cuisine_mon_foyer');
+  if(foyer&&id!==foyer){setFoyer(id);if(!foyerInfo)loadFoyerInfo()}else if(!foyer){foyer=id;try{localStorage.setItem(FOYER_KEY,id)}catch(e){}}
+  const rows=await (await api('cuisine_docs?select=coll,id,data,updated_at,deleted&foyer_id=eq.'+foyer+'&limit=5000')).json();
   const remote={};
   for(const row of rows){
     const k=row.coll+'/'+row.id;remote[k]=1;
@@ -250,9 +262,10 @@ async function pull(){
 }
 async function push(){
   const keys=Object.keys(store.pending);if(!keys.length)return;
+  if(!foyer)return;
   const u=session.user.id,sent={};
-  const rows=keys.map(k=>{const d=store.docs[k],i=k.indexOf('/');sent[k]=d.updated;return {user_id:u,coll:k.slice(0,i),id:k.slice(i+1),data:d.data||{},updated_at:d.updated,deleted:!!d.deleted}});
-  await api('cuisine_docs?on_conflict=user_id,coll,id','POST',rows,{Prefer:'resolution=merge-duplicates,return=minimal'});
+  const rows=keys.map(k=>{const d=store.docs[k],i=k.indexOf('/');sent[k]=d.updated;return {foyer_id:foyer,user_id:u,coll:k.slice(0,i),id:k.slice(i+1),data:d.data||{},updated_at:d.updated,deleted:!!d.deleted}});
+  await api('cuisine_docs?on_conflict=foyer_id,coll,id','POST',rows,{Prefer:'resolution=merge-duplicates,return=minimal'});
   keys.forEach(k=>{if(store.docs[k]&&store.docs[k].updated===sent[k])delete store.pending[k]});
   lsSave();
 }
@@ -607,20 +620,58 @@ async function notifOff(){
   refreshNotifUi();
 }
 
+/* ---------- partage de la liste (foyer) ---------- */
+function renderShare(){
+  const el=$('share');if(!el)return;
+  if(!foyerInfo){el.innerHTML='<p class="meta">Chargement…</p>';return}
+  const m=foyerInfo.membres||[],me=session&&session.user.email;
+  el.innerHTML=`<p class="meta" style="margin:0">${m.length>1?`Partagée avec ${esc(m.filter(x=>x!==me).join(', '))}. Vous voyez le même stock, les mêmes courses, les mêmes plats et le même planning.`:`Pour partager ta liste, donne ce code à l'autre personne. Elle installe l'appli, crée son compte, puis le tape ici.`}</p>
+  <div class="time"><span>Ton code</span><b style="font-size:22px;letter-spacing:.12em">${esc(foyerInfo.code||'')}</b></div>
+  <form id="joinF" class="row" style="align-items:center"><input id="joinC" placeholder="Code reçu" autocomplete="off" autocapitalize="characters" maxlength="8" style="flex:1;min-width:140px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);font-size:16px;min-height:44px;text-transform:uppercase"><button class="btn">${joinArmed?'Confirmer':'Rejoindre'}</button></form>
+  ${joinArmed?`<p class="msg">En rejoignant, tu verras la liste de l'autre personne à la place de la tienne. Appuie sur « Confirmer ».</p>`:''}
+  ${m.length>1?`<div class="row"><button class="btn ghost" data-a="quit">Quitter le partage</button></div>`:''}
+  ${shareMsg?`<p class="msg ok">${esc(shareMsg)}</p>`:''}`;
+}
+document.addEventListener('submit',async e=>{
+  if(e.target.id!=='joinF')return;e.preventDefault();e.stopImmediatePropagation();
+  const code=$('joinC').value.trim().toUpperCase();if(!code)return;
+  if(!joinArmed){joinArmed=true;renderShare();$('joinC').value=code;return}
+  joinArmed=false;shareMsg='Connexion à la liste…';renderShare();
+  try{const id=await rpc('cuisine_rejoindre',{p_code:code});setFoyer(id);shareMsg='C\'est fait : vous partagez maintenant la même liste.';await syncNow()}
+  catch(err){shareMsg='';const m=String(err.message||'');foyerInfo&&renderShare();flash(/Code inconnu/.test(m)?'Ce code n\'existe pas, vérifie-le.':niceErr(m))}
+  await loadFoyerInfo();
+},true);
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-a=quit]');if(!b)return;
+  if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Confirmer : repartir avec une liste vide';return}
+  try{const id=await rpc('cuisine_quitter');setFoyer(id);shareMsg='Tu as quitté le partage. Ta liste repart de zéro.';await syncNow()}catch(err){flash(niceErr(err.message))}
+  await loadFoyerInfo();
+});
+
 /* ---------- connexion ---------- */
 $('loginF').addEventListener('submit',async e=>{
   e.preventDefault();e.stopPropagation();$('lMsg').textContent='';$('lBtn').disabled=true;
-  try{saveSession(sessFrom(await authCall('token?grant_type=password',{email:$('lEmail').value.trim(),password:$('lPass').value})));render();await syncNow()}
+  try{saveSession(sessFrom(await authCall('token?grant_type=password',{email:$('lEmail').value.trim(),password:$('lPass').value})));render();await syncNow();loadFoyerInfo()}
   catch(err){$('lMsg').textContent=niceErr(err.message)}
   $('lBtn').disabled=false;
 });
-$('logout').onclick=()=>{saveSession(null);store={docs:{},pending:{},pulledOnce:false};lsSave();refresh();render()};
+$('sBtn').onclick=async()=>{
+  const email=$('lEmail').value.trim(),password=$('lPass').value;$('lMsg').className='msg';
+  if(!email||password.length<6){$('lMsg').textContent='Entre ton e-mail et un mot de passe d\'au moins 6 caractères, puis appuie sur « Créer un compte ».';return}
+  $('sBtn').disabled=true;
+  try{const j=await authCall('signup',{email,password});
+    if(j.access_token){saveSession(sessFrom(j));render();await syncNow();loadFoyerInfo()}
+    else{$('lMsg').className='msg ok';$('lMsg').textContent='Compte créé. Ouvre l\'e-mail de confirmation reçu, puis reviens te connecter ici.'}}
+  catch(err){$('lMsg').textContent=/registered|exists/i.test(err.message)?'Ce compte existe déjà : appuie sur « Se connecter ».':niceErr(err.message)}
+  $('sBtn').disabled=false;
+};
+$('logout').onclick=()=>{saveSession(null);store={docs:{},pending:{},pulledOnce:false};lsSave();refresh();foyer=null;foyerInfo=null;try{localStorage.removeItem(FOYER_KEY)}catch(e){}render()};
 
 /* ---------- démarrage ---------- */
 try{const c=JSON.parse(localStorage.getItem('cuisine-cur')||'null');if(c&&c.name&&Array.isArray(c.ings))cur=c}catch(e){}
 lsLoad();refresh();loadSession();render();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-if(session)syncNow();
+if(session){syncNow().then(loadFoyerInfo)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncNow()});
 window.addEventListener('online',syncNow);
 setInterval(()=>{if(!document.hidden)syncNow()},60000);

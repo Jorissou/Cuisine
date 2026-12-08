@@ -70,7 +70,7 @@ const same = (a: unknown, b: unknown) => { const x = norm(a), y = norm(b); retur
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 
 async function thawMessage(userId: string, date: string, daysBefore: number) {
-  const rows = await sql`select coll, id, data from public.cuisine_docs where user_id = ${userId} and not deleted and coll in ('aliments','plats','planning')`;
+  const rows = await sql`select coll, id, data from public.cuisine_docs where foyer_id = (select foyer_id from public.cuisine_membres where user_id = ${userId}) and not deleted and coll in ('aliments','plats','planning')`;
   const frozen = rows.filter((r) => r.coll === "aliments" && r.data?.cat === "surgele").map((r) => String(r.data.name));
   const plats = new Map(rows.filter((r) => r.coll === "plats").map((r) => [r.id, r.data]));
   const lines: string[] = [];
