@@ -1,6 +1,6 @@
 // Fonction Supabase « Cuisine » : recettes de l'IA, photos des plats et rappel du congélateur.
 // Secrets à renseigner dans Supabase > Edge Functions > Secrets :
-//   ANTHROPIC_API_KEY (recettes)  ·  PEXELS_API_KEY (photos)
+//   ANTHROPIC_API_KEY (recettes)  ·  PEXELS_API_KEY (photos, facultatif : sans elle, Openverse puis Wikimedia Commons)
 // Les clés du rappel se créent toutes seules au premier usage (table privée cuisine_push_config).
 import webpush from "npm:web-push@3.6.7";
 import postgres from "npm:postgres@3.4.5";
@@ -38,17 +38,40 @@ async function askClaude(prompt: string) {
   return (j.content || []).filter((c: { type: string }) => c.type === "text").map((c: { text: string }) => c.text).join("");
 }
 
-/* ---------- Photos : Pexels ---------- */
-async function photo(q: string, i = 0) {
+/* ---------- Photos : Pexels si une clé existe, sinon Openverse puis Wikimedia Commons (sans clé) ---------- */
+const UA = { "User-Agent": "CuisineApp/1.0 (https://jorissou.github.io/Cuisine/)" };
+type Ph = { url: string; author: string; link: string; source: string };
+async function pexels(q: string): Promise<Ph[]> {
   const key = Deno.env.get("PEXELS_API_KEY");
-  if (!key) throw new Error("Clé Pexels manquante dans les secrets Supabase");
+  if (!key) return [];
   const r = await fetch("https://api.pexels.com/v1/search?per_page=10&orientation=landscape&query=" + encodeURIComponent(q), { headers: { Authorization: key } });
-  if (!r.ok) throw new Error("Photos : " + r.status);
+  if (!r.ok) return [];
   const j = await r.json();
-  const list = j.photos || [];
+  return (j.photos || []).map((p: any) => ({ url: p.src?.large || p.src?.medium, author: p.photographer || "", link: p.url || "", source: "Pexels" }));
+}
+async function openverse(q: string): Promise<Ph[]> {
+  const r = await fetch("https://api.openverse.org/v1/images/?page_size=12&mature=false&category=photograph&q=" + encodeURIComponent(q), { headers: UA });
+  if (!r.ok) return [];
+  const j = await r.json();
+  return (j.results || []).filter((p: any) => p.url && /^https:/.test(p.url))
+    .map((p: any) => ({ url: p.url, author: p.creator || "", link: p.foreign_landing_url || "", source: p.provider === "flickr" ? "Flickr" : "Openverse" }));
+}
+async function commons(q: string): Promise<Ph[]> {
+  const u = "https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=10&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=1024&gsrsearch=" + encodeURIComponent(q + " filetype:bitmap");
+  const r = await fetch(u, { headers: UA });
+  if (!r.ok) return [];
+  const j = await r.json();
+  return Object.values(j.query?.pages || {}).sort((a: any, b: any) => a.index - b.index)
+    .map((p: any) => { const i = p.imageinfo?.[0] || {}; const a = String(i.extmetadata?.Artist?.value || "").replace(/<[^>]*>/g, "").trim();
+      return { url: i.thumburl || i.url, author: a.slice(0, 60), link: i.descriptionurl || "", source: "Wikimedia" }; })
+    .filter((p: Ph) => p.url && /^https:/.test(p.url));
+}
+async function photo(q: string, i = 0) {
+  let list = await pexels(q);
+  if (!list.length) list = await openverse(q);
+  if (!list.length) list = await commons(q);
   if (!list.length) return { url: null };
-  const p = list[Math.abs(i) % list.length];
-  return { url: p.src?.large || p.src?.medium, author: p.photographer, link: p.url };
+  return list[Math.abs(i) % list.length];
 }
 
 /* ---------- Rappel du congélateur ---------- */

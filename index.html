@@ -312,7 +312,7 @@ function flash(msg,undo){
   $('toast').style.display='flex';clearTimeout(toastT);toastT=setTimeout(()=>$('toast').style.display='none',5000);
 }
 $('undo').onclick=()=>{if(lastUndo){lastUndo();lastUndo=null}$('toast').style.display='none'};
-const photoBox=(ph,id)=>ph&&ph.url?`<div class="photo"><img src="${esc(ph.url)}" alt="Photo du plat" loading="lazy">${ph.link&&/^https:\/\//.test(ph.link)?`<a href="${esc(ph.link)}" target="_blank" rel="noopener">${esc(ph.author||'Photo')} · Pexels</a>`:''}</div>`:photoBusy.has(id)?`<div class="photo"><div class="ph">Recherche de la photo…</div></div>`:'';
+const photoBox=(ph,id)=>ph&&ph.url?`<div class="photo"><img src="${esc(ph.url)}" alt="Photo du plat" loading="lazy">${ph.link&&/^https:\/\//.test(ph.link)?`<a href="${esc(ph.link)}" target="_blank" rel="noopener">${esc(ph.author?ph.author+' · ':'')}${esc(ph.source||'Pexels')}</a>`:''}</div>`:photoBusy.has(id)?`<div class="photo"><div class="ph">Recherche de la photo…</div></div>`:'';
 
 /* ---------- rappel du congélateur : réglage de CE téléphone ---------- */
 let rem={on:true,days_before:1,remind_at:'18:00'};
@@ -462,7 +462,7 @@ const toIngs=a=>(Array.isArray(a)?a:[]).map(g=>typeof g==='string'?{n:g,q:''}:{n
 const niceErr=m=>/invalid login/i.test(m)?'E-mail ou mot de passe incorrect.':/failed to fetch|network/i.test(m)?'Pas de connexion à Internet.':m;
 async function findPhoto(q,i){
   const r=await fn('photo',{q:'&q='+encodeURIComponent(q)+'&i='+(i||0)});
-  return r&&r.url?{url:r.url,author:r.author||'',link:r.link||'',q,i:i||0}:null;
+  return r&&r.url?{url:r.url,author:r.author||'',link:r.link||'',source:r.source||'',q,i:i||0}:null;
 }
 async function photoForCur(){
   const c=cur;if(!c)return;photoBusy.add('cur');render();

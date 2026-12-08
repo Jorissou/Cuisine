@@ -15,6 +15,6 @@ Fichiers :
 - `config.js` : URL et clé publique Supabase
 - `supabase/cuisine.sql` : tables et réveil du rappel (déjà appliqués)
 - `supabase/fonction-cuisine.ts` : fonction Supabase `Cuisine` (recettes de l'IA, photos Pexels, rappel du congélateur).
-  Secrets à renseigner dans Supabase : `ANTHROPIC_API_KEY`, `PEXELS_API_KEY`.
+  Secret à renseigner dans Supabase : `ANTHROPIC_API_KEY` (et `PEXELS_API_KEY` en option ; sans elle, photos libres Openverse / Wikimedia Commons).
 
-Photos : [Pexels](https://www.pexels.com).
+Photos : Openverse (Flickr…), Wikimedia Commons, ou Pexels si une clé est renseignée.
