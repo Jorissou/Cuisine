@@ -364,7 +364,7 @@ function vRecettes(){
   ${busy==='gen'?`<p class="wait">L'IA cherche une recette…</p>`:''}${aiErr?`<p class="err">${esc(aiErr)}</p>`:''}</div>`;
   if(cur){
     const nm=cur.ings.filter(g=>!have(g.n)).length;
-    h+=`<div class="card" style="margin-top:12px">${photoBox(cur.photo,'cur')}<h3>${esc(cur.name)}</h3><p class="meta">${esc(cur.time||'')}${cur.time?' · ':''}${cur.pers||rPers} pers. · ${nm?`<span style="color:var(--red)">${nm} ingrédient${nm>1?'s':''} manquant${nm>1?'s':''}</span>`:'tout est là'}</p>
+    h+=`<div class="card" style="margin-top:12px">${photoBox(cur.photo,'cur')}${cur.photoErr&&!cur.photo?`<p class="err" style="margin:0 0 8px">${esc(cur.photoErr)}</p>`:''}<h3>${esc(cur.name)}</h3><p class="meta">${esc(cur.time||'')}${cur.time?' · ':''}${cur.pers||rPers} pers. · ${nm?`<span style="color:var(--red)">${nm} ingrédient${nm>1?'s':''} manquant${nm>1?'s':''}</span>`:'tout est là'}</p>
     ${ingList(cur.ings)}${stepList(cur.steps)}
     <div class="row"><button class="btn" data-a="keepplan">Mettre au planning</button><button class="btn soft" data-a="keep">Garder dans mes plats</button>${nm?`<button class="btn ghost" data-a="curmiss">Manquants → courses</button>`:''}</div></div>`;
   }
@@ -466,7 +466,7 @@ async function findPhoto(q,i){
 }
 async function photoForCur(){
   const c=cur;if(!c)return;photoBusy.add('cur');render();
-  try{const ph=await findPhoto(c.photoQ||c.name);if(cur===c){cur={...cur,photo:ph};saveCur();const p=plList().find(x=>x.name===cur.name&&!x.photo);if(p)patch('plats',p.id,{photo:ph})}}catch(e){}
+  try{const ph=await findPhoto(c.photoQ||c.name);if(cur===c){cur={...cur,photo:ph,photoErr:ph?'':'Pas de photo trouvée pour ce plat.'};saveCur();const p=plList().find(x=>x.name===cur.name&&!x.photo);if(ph&&p)patch('plats',p.id,{photo:ph})}}catch(e){if(cur===c)cur={...cur,photoErr:'Photo : '+niceErr(e.message)}}
   photoBusy.delete('cur');render();
 }
 async function photoForPlat(id,next){
