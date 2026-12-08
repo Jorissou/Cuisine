@@ -11,6 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="config.js"></script>
+<script>try{var t=localStorage.getItem('cuisine-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fbf6f2,#1a1716);--card:light-dark(#ffffff,#241f1e);--ink:light-dark(#3b3230,#efe7e4);--mute:light-dark(#9c8f8b,#a3958f);--line:light-dark(#f1e6e0,#342c2a);--acc:light-dark(#e2906e,#f0ab8d);--acctx:light-dark(#ffffff,#2a1c16);
 --red:light-dark(#d27587,#eaa0ae);--redbg:light-dark(#fcedf0,#2e1f23);--grn:light-dark(#5fa68e,#93cdb9);--grnbg:light-dark(#e9f5f0,#1c2925);--blu:light-dark(#7d86cc,#aab1ea);--blubg:light-dark(#eef0fb,#1f2133);--pch:light-dark(#fdeee6,#33241e)}
@@ -22,6 +23,14 @@ button:disabled{opacity:.55;cursor:default}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 [hidden]{display:none!important}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+.hbtns{display:flex;align-items:center;gap:2px}
+.gear{width:44px;height:44px;border:0;border-radius:50%;background:var(--card);display:grid;place-items:center;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.gear svg{width:22px;height:22px;fill:none;stroke:var(--ink);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.logo{width:34px;height:34px;border-radius:10px;flex:none}
+.brand{display:flex;align-items:center;gap:10px}
+.set h4{margin:20px 0 8px;font-size:13px;font-weight:600;color:var(--mute)}
+.set .box{background:var(--card);border-radius:16px;padding:14px}
 
 .top{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(16px + env(safe-area-inset-top)) 16px 10px;max-width:640px;margin:0 auto}
 .hrow{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
@@ -134,7 +143,7 @@ li.day{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;padding:12
 </head>
 <body>
 <header class="top">
-  <div class="hrow"><h1 id="ttl">Stock</h1><button class="link" id="edit">Modifier</button></div>
+  <div class="hrow"><div class="brand"><img class="logo" src="icon-192.png" alt=""><h1 id="ttl">Stock</h1></div><div class="hbtns"><button class="link" id="edit">Modifier</button><button class="gear" id="gear" aria-label="Réglages" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div></div>
   <p class="sum" id="sum">Chargement…</p>
   <nav class="tabs" id="tabs" aria-label="Sections" hidden>
     <button data-tab="stock" aria-current="page"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M5 10h14M9 6v2M9 13v3"/></svg>Stock</button>
@@ -157,13 +166,18 @@ li.day{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;padding:12
     </form>
   </section>
   <div id="view"></div>
-  <section class="panel" id="account" hidden>
-    <h3 style="font-size:17px">Liste partagée</h3>
-    <div id="share"><p class="meta">Chargement…</p></div>
-    <p class="meta" id="who" style="margin:16px 0 0"></p>
-    <div class="row"><button class="btn ghost" id="logout">Se déconnecter</button></div>
-  </section>
 </main>
+<div class="sheet" id="setS"><div class="in set" role="dialog" aria-modal="true" aria-label="Réglages">
+  <h3><span>Réglages</span><button class="link" id="setClose">Fermer</button></h3>
+  <h4>Liste partagée</h4>
+  <div class="box" id="share"><p class="meta">Chargement…</p></div>
+  <h4>Apparence</h4>
+  <div class="box"><div class="chips" id="themeC" style="margin:0">
+    <button class="chip" data-theme-set="auto">Automatique</button><button class="chip" data-theme-set="light">Clair</button><button class="chip" data-theme-set="dark">Sombre</button>
+  </div><p class="meta" style="margin:10px 0 0">« Automatique » suit le réglage du téléphone.</p></div>
+  <h4>Compte</h4>
+  <div class="box"><p class="meta" id="who" style="margin:0"></p><div class="row"><button class="btn ghost" id="logout">Se déconnecter</button></div></div>
+</div></div>
 
 <div class="toast" id="toast"><span id="tMsg"></span><button id="undo">Annuler</button></div>
 <div class="sheet" id="sheet"><div class="in" id="sIn" role="dialog" aria-modal="true"></div></div>
@@ -275,7 +289,7 @@ async function syncNow(){
   busySync=true;
   try{await pull();await push();syncErr=''}
   catch(e){let m=e&&e.message||'Erreur';if(m==='session'||/refresh|token/i.test(m)){saveSession(null);m=''}syncErr=niceErr(m)}
-  busySync=false;if(!document.querySelector('.sheet.on'))render();
+  busySync=false;if(!document.querySelector('#sheet.on'))render();
   if(session&&!syncErr&&Object.keys(store.pending).length)schedule();
 }
 function schedule(){if(!session)return;clearTimeout(syncT);syncT=setTimeout(syncNow,800)}
@@ -393,7 +407,7 @@ function vPlanning(){
 let nMsgTxt='';
 function render(){
   const logged=!!session;
-  $('login').hidden=logged||!cfgOk();$('account').hidden=!logged;$('tabs').hidden=!logged;$('edit').hidden=!logged||!(tab==='stock'||tab==='courses');
+  $('login').hidden=logged||!cfgOk();$('gear').hidden=!logged;$('tabs').hidden=!logged;$('edit').hidden=!logged||!(tab==='stock'||tab==='courses');
   if(!cfgOk()){$('sum').textContent='Réglages Supabase manquants dans config.js.';$('view').innerHTML='';return}
   if(!logged){$('ttl').textContent='Cuisine';$('sum').textContent='Connecte-toi pour retrouver ta cuisine.';$('view').innerHTML='';$('thaw').innerHTML='';return}
   $('who').textContent='Connecté : '+(session.user.email||'');
@@ -620,6 +634,24 @@ async function notifOff(){
   refreshNotifUi();
 }
 
+/* ---------- réglages ---------- */
+const getTheme=()=>{try{return localStorage.getItem('cuisine-theme')||'auto'}catch(e){return 'auto'}};
+function applyTheme(t){
+  try{localStorage.setItem('cuisine-theme',t)}catch(e){}
+  if(t==='auto')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=t;
+  for(const b of $('themeC').children)b.setAttribute('aria-pressed',b.dataset.themeSet===t);
+  const dark=t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);
+  document.querySelector('meta[name=theme-color]').content=dark?'#1A1716':'#FBF6F2';
+}
+$('themeC').addEventListener('click',e=>{const b=e.target.closest('[data-theme-set]');if(b)applyTheme(b.dataset.themeSet)});
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>applyTheme(getTheme()));
+$('gear').onclick=()=>{$('setS').classList.add('on');renderShare();loadFoyerInfo()};
+const closeSet=()=>$('setS').classList.remove('on');
+$('setClose').onclick=closeSet;
+$('setS').addEventListener('click',e=>{if(e.target===$('setS'))closeSet()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSet()});
+applyTheme(getTheme());
+
 /* ---------- partage de la liste (foyer) ---------- */
 function renderShare(){
   const el=$('share');if(!el)return;
@@ -665,7 +697,7 @@ $('sBtn').onclick=async()=>{
   catch(err){$('lMsg').textContent=/registered|exists/i.test(err.message)?'Ce compte existe déjà : appuie sur « Se connecter ».':niceErr(err.message)}
   $('sBtn').disabled=false;
 };
-$('logout').onclick=()=>{saveSession(null);store={docs:{},pending:{},pulledOnce:false};lsSave();refresh();foyer=null;foyerInfo=null;try{localStorage.removeItem(FOYER_KEY)}catch(e){}render()};
+$('logout').onclick=()=>{closeSet();saveSession(null);store={docs:{},pending:{},pulledOnce:false};lsSave();refresh();foyer=null;foyerInfo=null;try{localStorage.removeItem(FOYER_KEY)}catch(e){}render()};
 
 /* ---------- démarrage ---------- */
 try{const c=JSON.parse(localStorage.getItem('cuisine-cur')||'null');if(c&&c.name&&Array.isArray(c.ings))cur=c}catch(e){}
