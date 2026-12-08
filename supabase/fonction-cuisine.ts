@@ -66,12 +66,22 @@ async function commons(q: string): Promise<Ph[]> {
       return { url: i.thumburl || i.url, author: a.slice(0, 60), link: i.descriptionurl || "", source: "Wikimedia" }; })
     .filter((p: Ph) => p.url && /^https:/.test(p.url));
 }
+// recherches de plus en plus simples : description complète, puis mots clés, puis 2 mots
+const STOP = new Set(["with", "and", "of", "in", "on", "the", "a", "an", "au", "aux", "a", "et", "de", "du", "des", "la", "le", "les", "en", "sauce", "style", "homemade", "easy", "creamy", "simple"]);
+function candidates(q: string) {
+  const w = q.toLowerCase().replace(/[^a-z0-9àâçéèêëîïôûùüÿœ ]/gi, " ").split(/\s+/).filter(Boolean);
+  const k = w.filter((x) => !STOP.has(x));
+  const list = [q, k.join(" "), k.slice(0, 3).join(" "), k.slice(0, 2).join(" "), k.slice(-2).join(" "), k[0] && k[0] + " dish"];
+  return [...new Set(list.filter((x) => x && x.trim().length > 2))];
+}
 async function photo(q: string, i = 0) {
-  let list = await pexels(q);
-  if (!list.length) list = await openverse(q);
-  if (!list.length) list = await commons(q);
-  if (!list.length) return { url: null };
-  return list[Math.abs(i) % list.length];
+  for (const c of candidates(q)) {
+    let list = await pexels(c);
+    if (!list.length) list = await openverse(c);
+    if (!list.length) list = await commons(c);
+    if (list.length) return list[Math.abs(i) % list.length];
+  }
+  return { url: null };
 }
 
 /* ---------- Rappel du congélateur ---------- */

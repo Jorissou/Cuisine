@@ -364,7 +364,7 @@ function vRecettes(){
   ${busy==='gen'?`<p class="wait">L'IA cherche une recette…</p>`:''}${aiErr?`<p class="err">${esc(aiErr)}</p>`:''}</div>`;
   if(cur){
     const nm=cur.ings.filter(g=>!have(g.n)).length;
-    h+=`<div class="card" style="margin-top:12px">${photoBox(cur.photo,'cur')}${cur.photoErr&&!cur.photo?`<p class="err" style="margin:0 0 8px">${esc(cur.photoErr)}</p>`:''}<h3>${esc(cur.name)}</h3><p class="meta">${esc(cur.time||'')}${cur.time?' · ':''}${cur.pers||rPers} pers. · ${nm?`<span style="color:var(--red)">${nm} ingrédient${nm>1?'s':''} manquant${nm>1?'s':''}</span>`:'tout est là'}</p>
+    h+=`<div class="card" style="margin-top:12px">${photoBox(cur.photo,'cur')}${cur.photoErr&&!cur.photo&&!photoBusy.has('cur')?`<p class="err" style="margin:0 0 8px">${esc(cur.photoErr)} <button class="link" data-a="curphoto" style="padding:0 4px;min-height:0;color:var(--acc)">Réessayer</button></p>`:''}<h3>${esc(cur.name)}</h3><p class="meta">${esc(cur.time||'')}${cur.time?' · ':''}${cur.pers||rPers} pers. · ${nm?`<span style="color:var(--red)">${nm} ingrédient${nm>1?'s':''} manquant${nm>1?'s':''}</span>`:'tout est là'}</p>
     ${ingList(cur.ings)}${stepList(cur.steps)}
     <div class="row"><button class="btn" data-a="keepplan">Mettre au planning</button><button class="btn soft" data-a="keep">Garder dans mes plats</button>${nm?`<button class="btn ghost" data-a="curmiss">Manquants → courses</button>`:''}</div></div>`;
   }
@@ -476,7 +476,7 @@ async function photoForPlat(id,next){
   photoBusy.delete(id);render();
 }
 const saveCur=()=>{try{localStorage.setItem('cuisine-cur',JSON.stringify(cur))}catch(e){}};
-const JSON_RECETTE=`{"nom":"","temps":"25 min","photo":"short English search term for a photo of this dish, e.g. spaghetti bolognese","ingredients":[{"nom":"","quantite":""}],"etapes":["",""]}`;
+const JSON_RECETTE=`{"nom":"","temps":"25 min","photo":"2 or 3 English words naming the dish for a photo search, e.g. bacon pasta","ingredients":[{"nom":"","quantite":""}],"etapes":["",""]}`;
 async function gen(){
   if(busy)return;busy='gen';aiErr='';render();
   const avoid=[cur?.name,...plList().slice(-8).map(p=>p.name)].filter(Boolean).join(', ');
@@ -504,7 +504,7 @@ async function genWeek(){
   try{
     const j=await ask(`Tu es un cuisinier familial français. Aliments disponibles à la maison (nom et quantité) : ${stockTxt()}.
 Propose un menu pour 7 jours (lundi à dimanche), midi et soir : des plats simples et variés, qui utilisent d'abord ces aliments, sans répéter un plat. Sel, poivre, huile et eau sont toujours disponibles.
-Réponds uniquement avec ce JSON : {"jours":[{"midi":{"nom":"","photo":"English search term","ingredients":["",""]},"soir":{"nom":"","photo":"","ingredients":[""]}}]} avec exactement 7 jours.`);
+Réponds uniquement avec ce JSON : {"jours":[{"midi":{"nom":"","photo":"2 or 3 English words, e.g. chicken curry","ingredients":["",""]},"soir":{"nom":"","photo":"","ingredients":[""]}}]} avec exactement 7 jours.`);
     const one=x=>({nom:String(x?.nom||''),photo:String(x?.photo||''),ingredients:(x?.ingredients||[]).map(y=>String(y?.nom||y))});
     put('iaweek',wk,{week:wk,days:(j.jours||[]).slice(0,7).map(d=>({midi:one(d?.midi),soir:one(d?.soir)}))});
   }catch(e){aiErr=niceErr(e.message)}
@@ -546,6 +546,7 @@ document.addEventListener('click',e=>{
     const pid=p?p.id:newPlat({name:cur.name,time:cur.time,ings:cur.ings,steps:cur.steps,src:'ia',photoQ:cur.photoQ||'',...(cur.photo?{photo:cur.photo}:{})});
     if(a==='keepplan')slotsFor(pid);else flash('Gardé dans mes plats');
   }
+  else if(a==='curphoto'&&cur)photoForCur();
   else if(a==='curmiss'&&cur)toCourses(cur.ings.map(g=>g.n));
   else if(a==='platopen'){openPlat=openPlat===id?null:id;render()}
   else if(a==='platplan')slotsFor(id);
