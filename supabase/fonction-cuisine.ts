@@ -8,6 +8,7 @@ import postgres from "npm:postgres@3.4.5";
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3 });
 const SUPA = Deno.env.get("SUPABASE_URL")!;
 const MODEL = "claude-sonnet-5-5";
+const VISION_MODEL = "claude-haiku-5-5";
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info",
@@ -38,50 +39,87 @@ async function askClaude(prompt: string) {
   return (j.content || []).filter((c: { type: string }) => c.type === "text").map((c: { text: string }) => c.text).join("");
 }
 
-/* ---------- Photos : Pexels si une clé existe, sinon Openverse puis Wikimedia Commons (sans clé) ---------- */
+/* ---------- Photos : recherche (Pexels si clé, Openverse, Wikimedia Commons), puis l'IA garde celles qui montrent vraiment le plat ---------- */
 const UA = { "User-Agent": "CuisineApp/1.0 (https://jorissou.github.io/Cuisine/)" };
-type Ph = { url: string; author: string; link: string; source: string };
+type Ph = { url: string; thumb: string; author: string; link: string; source: string };
+async function getJson(u: string, headers: Record<string, string>) {
+  try { const r = await fetch(u, { headers, signal: AbortSignal.timeout(8000) }); return r.ok ? await r.json() : null; } catch { return null; }
+}
 async function pexels(q: string): Promise<Ph[]> {
   const key = Deno.env.get("PEXELS_API_KEY");
   if (!key) return [];
-  const r = await fetch("https://api.pexels.com/v1/search?per_page=10&orientation=landscape&query=" + encodeURIComponent(q), { headers: { Authorization: key } });
-  if (!r.ok) return [];
-  const j = await r.json();
-  return (j.photos || []).map((p: any) => ({ url: p.src?.large || p.src?.medium, author: p.photographer || "", link: p.url || "", source: "Pexels" }));
+  const j = await getJson("https://api.pexels.com/v1/search?per_page=8&orientation=landscape&query=" + encodeURIComponent(q), { Authorization: key });
+  return (j?.photos || []).map((p: any) => ({ url: p.src?.large || p.src?.medium, thumb: p.src?.small || p.src?.medium, author: p.photographer || "", link: p.url || "", source: "Pexels" }));
 }
 async function openverse(q: string): Promise<Ph[]> {
-  const r = await fetch("https://api.openverse.org/v1/images/?page_size=12&mature=false&category=photograph&q=" + encodeURIComponent(q), { headers: UA });
-  if (!r.ok) return [];
-  const j = await r.json();
-  return (j.results || []).filter((p: any) => p.url && /^https:/.test(p.url))
-    .map((p: any) => ({ url: p.url, author: p.creator || "", link: p.foreign_landing_url || "", source: p.provider === "flickr" ? "Flickr" : "Openverse" }));
+  const j = await getJson("https://api.openverse.org/v1/images/?page_size=8&mature=false&category=photograph&q=" + encodeURIComponent(q), UA);
+  return (j?.results || []).filter((p: any) => p.url && /^https:/.test(p.url))
+    .map((p: any) => ({ url: p.url, thumb: p.thumbnail || p.url, author: p.creator || "", link: p.foreign_landing_url || "", source: p.provider === "flickr" ? "Flickr" : "Openverse" }));
 }
 async function commons(q: string): Promise<Ph[]> {
-  const u = "https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=10&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=1024&gsrsearch=" + encodeURIComponent(q + " filetype:bitmap");
-  const r = await fetch(u, { headers: UA });
-  if (!r.ok) return [];
-  const j = await r.json();
-  return Object.values(j.query?.pages || {}).sort((a: any, b: any) => a.index - b.index)
+  const j = await getJson("https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=8&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=1024&gsrsearch=" + encodeURIComponent(q + " filetype:bitmap"), UA);
+  return Object.values(j?.query?.pages || {}).sort((a: any, b: any) => a.index - b.index)
     .map((p: any) => { const i = p.imageinfo?.[0] || {}; const a = String(i.extmetadata?.Artist?.value || "").replace(/<[^>]*>/g, "").trim();
-      return { url: i.thumburl || i.url, author: a.slice(0, 60), link: i.descriptionurl || "", source: "Wikimedia" }; })
+      const t = (i.thumburl || "").replace(/\/\d+px-/, "/400px-");
+      return { url: i.thumburl || i.url, thumb: t || i.thumburl || i.url, author: a.slice(0, 60), link: i.descriptionurl || "", source: "Wikimedia" }; })
     .filter((p: Ph) => p.url && /^https:/.test(p.url));
 }
-// recherches de plus en plus simples : description complète, puis mots clés, puis 2 mots
-const STOP = new Set(["with", "and", "of", "in", "on", "the", "a", "an", "au", "aux", "a", "et", "de", "du", "des", "la", "le", "les", "en", "sauce", "style", "homemade", "easy", "creamy", "simple"]);
+const STOP = new Set(["with", "and", "of", "in", "on", "the", "a", "an", "au", "aux", "et", "de", "du", "des", "la", "le", "les", "en", "sauce", "style", "homemade", "easy", "creamy", "simple"]);
 function candidates(q: string) {
   const w = q.toLowerCase().replace(/[^a-z0-9àâçéèêëîïôûùüÿœ ]/gi, " ").split(/\s+/).filter(Boolean);
   const k = w.filter((x) => !STOP.has(x));
-  const list = [q, k.join(" "), k.slice(0, 3).join(" "), k.slice(0, 2).join(" "), k.slice(-2).join(" "), k[0] && k[0] + " dish"];
+  const list = [q, k.join(" "), k.slice(0, 2).join(" "), k.slice(-2).join(" ")];
   return [...new Set(list.filter((x) => x && x.trim().length > 2))];
 }
-async function photo(q: string, i = 0) {
+async function gather(q: string) {
+  const seen = new Set<string>(), out: Ph[] = [];
   for (const c of candidates(q)) {
-    let list = await pexels(c);
-    if (!list.length) list = await openverse(c);
-    if (!list.length) list = await commons(c);
-    if (list.length) return list[Math.abs(i) % list.length];
+    const [a, b, d] = await Promise.all([pexels(c), commons(c), openverse(c)]);
+    for (const p of [...a, ...b, ...d]) if (!seen.has(p.url)) { seen.add(p.url); out.push(p); }
+    if (out.length >= 10) break;
   }
-  return { url: null };
+  return out.slice(0, 12);
+}
+function b64(buf: Uint8Array) { let s = ""; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000)); return btoa(s); }
+async function thumbData(p: Ph) {
+  try {
+    const r = await fetch(p.thumb, { headers: UA, signal: AbortSignal.timeout(6000) });
+    const t = (r.headers.get("content-type") || "").split(";")[0];
+    if (!r.ok || !["image/jpeg", "image/png", "image/webp", "image/gif"].includes(t)) return null;
+    const buf = new Uint8Array(await r.arrayBuffer());
+    if (buf.length > 3_000_000) return null;
+    return { type: t, data: b64(buf) };
+  } catch { return null; }
+}
+// L'IA regarde les photos et renvoie, dans l'ordre, celles qui montrent vraiment le plat
+async function pick(list: Ph[], dish: string): Promise<Ph[]> {
+  const key = Deno.env.get("ANTHROPIC_API_KEY");
+  if (!key || !list.length) return list;
+  const imgs = await Promise.all(list.map(thumbData));
+  const ok = list.map((p, i) => ({ p, d: imgs[i] })).filter((x) => x.d);
+  if (!ok.length) return [];
+  const content: unknown[] = [];
+  ok.forEach((x, i) => { content.push({ type: "text", text: `Photo ${i}:` }); content.push({ type: "image", source: { type: "base64", media_type: x.d!.type, data: x.d!.data } }); });
+  content.push({ type: "text", text: `Plat recherché : « ${dish} ». Garde seulement les photos où l'on voit clairement ce plat (ou un plat très proche) prêt à manger, en sujet principal : pas de personne au premier plan, pas d'ingrédients crus seuls, pas de texte ou de menu. Réponds uniquement avec ce JSON : {"ok":[numéros du meilleur au moins bon]} ; {"ok":[]} si aucune ne convient.` });
+  try {
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: VISION_MODEL, max_tokens: 200, messages: [{ role: "user", content }] }),
+    });
+    const j = await r.json();
+    if (!r.ok) { console.error("tri des photos :", r.status, JSON.stringify(j).slice(0, 300)); return []; }
+    const t = (j.content || []).map((c: any) => c.text || "").join("");
+    const m = t.match(/\{[\s\S]*\}/);
+    const idx: number[] = m ? (JSON.parse(m[0]).ok || []) : [];
+    return idx.filter((i) => Number.isInteger(i) && ok[i]).map((i) => ok[i].p);
+  } catch (e) { console.error("tri des photos :", String(e)); return []; }
+}
+async function photo(q: string, dish: string, i = 0) {
+  const good = await pick(await gather(q), dish || q);
+  if (!good.length) return { url: null };
+  const p = good[Math.abs(i) % good.length];
+  return { url: p.url, author: p.author, link: p.link, source: p.source, count: good.length };
 }
 
 /* ---------- Rappel du congélateur ---------- */
@@ -183,7 +221,8 @@ Deno.serve(async (req) => {
     if (action === "photo") {
       const q = new URL(req.url).searchParams.get("q") || "";
       if (!q) return json({ url: null });
-      return json(await photo(q, Number(new URL(req.url).searchParams.get("i")) || 0));
+      const u = new URL(req.url).searchParams;
+      return json(await photo(q, u.get("n") || "", Number(u.get("i")) || 0));
     }
     if (action === "test" && req.method === "POST") {
       const subs = await sql`select endpoint, user_id::text as user_id, sub, days_before from public.cuisine_push_subs where user_id = ${uid}`;

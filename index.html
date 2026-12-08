@@ -312,7 +312,7 @@ function flash(msg,undo){
   $('toast').style.display='flex';clearTimeout(toastT);toastT=setTimeout(()=>$('toast').style.display='none',5000);
 }
 $('undo').onclick=()=>{if(lastUndo){lastUndo();lastUndo=null}$('toast').style.display='none'};
-const photoBox=(ph,id)=>ph&&ph.url?`<div class="photo"><img src="${esc(ph.url)}" alt="Photo du plat" loading="lazy">${ph.link&&/^https:\/\//.test(ph.link)?`<a href="${esc(ph.link)}" target="_blank" rel="noopener">${esc(ph.author?ph.author+' · ':'')}${esc(ph.source||'Pexels')}</a>`:''}</div>`:photoBusy.has(id)?`<div class="photo"><div class="ph">Recherche de la photo…</div></div>`:'';
+const photoBox=(ph,id)=>ph&&ph.url?`<div class="photo"><img src="${esc(ph.url)}" alt="Photo du plat" loading="lazy">${ph.link&&/^https:\/\//.test(ph.link)?`<a href="${esc(ph.link)}" target="_blank" rel="noopener">${esc(ph.author?ph.author+' · ':'')}${esc(ph.source||'Pexels')}</a>`:''}</div>`:photoBusy.has(id)?`<div class="photo"><div class="ph">Recherche d'une photo du plat…</div></div>`:'';
 
 /* ---------- rappel du congélateur : réglage de CE téléphone ---------- */
 let rem={on:true,days_before:1,remind_at:'18:00'};
@@ -366,7 +366,7 @@ function vRecettes(){
     const nm=cur.ings.filter(g=>!have(g.n)).length;
     h+=`<div class="card" style="margin-top:12px">${photoBox(cur.photo,'cur')}${cur.photoErr&&!cur.photo&&!photoBusy.has('cur')?`<p class="err" style="margin:0 0 8px">${esc(cur.photoErr)} <button class="link" data-a="curphoto" style="padding:0 4px;min-height:0;color:var(--acc)">Réessayer</button></p>`:''}<h3>${esc(cur.name)}</h3><p class="meta">${esc(cur.time||'')}${cur.time?' · ':''}${cur.pers||rPers} pers. · ${nm?`<span style="color:var(--red)">${nm} ingrédient${nm>1?'s':''} manquant${nm>1?'s':''}</span>`:'tout est là'}</p>
     ${ingList(cur.ings)}${stepList(cur.steps)}
-    <div class="row"><button class="btn" data-a="keepplan">Mettre au planning</button><button class="btn soft" data-a="keep">Garder dans mes plats</button>${nm?`<button class="btn ghost" data-a="curmiss">Manquants → courses</button>`:''}</div></div>`;
+    <div class="row"><button class="btn" data-a="keepplan">Mettre au planning</button><button class="btn soft" data-a="keep">Garder dans mes plats</button>${cur.photo?`<button class="btn ghost" data-a="curnext">Autre photo</button>`:''}${nm?`<button class="btn ghost" data-a="curmiss">Manquants → courses</button>`:''}</div></div>`;
   }
   const ps=plList();
   h+=`<h2><span>Mes plats</span><span>${ps.length}</span></h2>`;
@@ -460,18 +460,18 @@ const stockTxt=()=>alList().filter(a=>a.qty>0).map(a=>`${a.name} (${a.qty}${a.ca
 async function ask(prompt){return parse((await fn('ia',{body:{prompt}})).text||'')}
 const toIngs=a=>(Array.isArray(a)?a:[]).map(g=>typeof g==='string'?{n:g,q:''}:{n:String(g.nom||g.n||''),q:String(g.quantite||g.q||'')}).filter(g=>g.n);
 const niceErr=m=>/invalid login/i.test(m)?'E-mail ou mot de passe incorrect.':/failed to fetch|network/i.test(m)?'Pas de connexion à Internet.':m;
-async function findPhoto(q,i){
-  const r=await fn('photo',{q:'&q='+encodeURIComponent(q)+'&i='+(i||0)});
+async function findPhoto(q,i,n){
+  const r=await fn('photo',{q:'&q='+encodeURIComponent(q)+'&i='+(i||0)+'&n='+encodeURIComponent(n||q)});
   return r&&r.url?{url:r.url,author:r.author||'',link:r.link||'',source:r.source||'',q,i:i||0}:null;
 }
-async function photoForCur(){
-  const c=cur;if(!c)return;photoBusy.add('cur');render();
-  try{const ph=await findPhoto(c.photoQ||c.name);if(cur===c){cur={...cur,photo:ph,photoErr:ph?'':'Pas de photo trouvée pour ce plat.'};saveCur();const p=plList().find(x=>x.name===cur.name&&!x.photo);if(ph&&p)patch('plats',p.id,{photo:ph})}}catch(e){if(cur===c)cur={...cur,photoErr:'Photo : '+niceErr(e.message)}}
+async function photoForCur(next){
+  const c=cur;if(!c)return;photoBusy.add('cur');if(next)cur={...cur,photo:null};render();
+  try{const ph=await findPhoto(c.photoQ||c.name,next&&c.photo?(c.photo.i||0)+1:0,c.name);if(cur===c){cur={...cur,photo:ph,photoErr:ph?'':'Pas de photo trouvée pour ce plat.'};saveCur();const p=plList().find(x=>x.name===cur.name&&!x.photo);if(ph&&p)patch('plats',p.id,{photo:ph})}}catch(e){if(cur===c)cur={...cur,photoErr:'Photo : '+niceErr(e.message)}}
   photoBusy.delete('cur');render();
 }
 async function photoForPlat(id,next){
   const p=pl.get(id);if(!p||photoBusy.has(id))return;photoBusy.add(id);render();
-  try{const i=next&&p.photo?(p.photo.i||0)+1:0;const ph=await findPhoto(p.photoQ||p.name,i)||(i?await findPhoto(p.photoQ||p.name,0):null);
+  try{const i=next&&p.photo?(p.photo.i||0)+1:0;const ph=await findPhoto(p.photoQ||p.name,i,p.name)||(i?await findPhoto(p.photoQ||p.name,0,p.name):null);
     if(pl.has(id))patch('plats',id,{photo:ph});if(!ph)flash('Pas de photo trouvée pour ce plat')}catch(e){flash(niceErr(e.message))}
   photoBusy.delete(id);render();
 }
@@ -547,6 +547,7 @@ document.addEventListener('click',e=>{
     if(a==='keepplan')slotsFor(pid);else flash('Gardé dans mes plats');
   }
   else if(a==='curphoto'&&cur)photoForCur();
+  else if(a==='curnext'&&cur)photoForCur(true);
   else if(a==='curmiss'&&cur)toCourses(cur.ings.map(g=>g.n));
   else if(a==='platopen'){openPlat=openPlat===id?null:id;render()}
   else if(a==='platplan')slotsFor(id);
