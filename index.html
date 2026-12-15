@@ -724,9 +724,11 @@ $('themeC').addEventListener('click',e=>{const b=e.target.closest('[data-theme-s
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>applyTheme(getTheme()));
 $('refresh').onclick=async()=>{
   const b=$('refresh');if(b.classList.contains('on'))return;b.classList.add('on');
+  await syncNow();
+  // recharge la page pour prendre la dernière version de l'appli
   try{const reg=await navigator.serviceWorker?.getRegistration();await reg?.update()}catch(e){}
-  await syncNow();loadFoyerInfo();
-  b.classList.remove('on');flash(syncErr?syncErr:'Tout est à jour');
+  try{sessionStorage.setItem('cuisine-refresh','1')}catch(e){}
+  location.reload();
 };
 $('gear').onclick=()=>{$('setS').classList.add('on');renderShare();renderRg();loadFoyerInfo()};
 function saveCats(list,msg){put('reglages','rangements',{list});renderRg();if(msg)flash(msg)}
@@ -810,7 +812,12 @@ $('logout').onclick=()=>{closeSet();saveSession(null);store={docs:{},pending:{},
 /* ---------- démarrage ---------- */
 try{const c=JSON.parse(localStorage.getItem('cuisine-cur')||'null');if(c&&c.name&&Array.isArray(c.ings))cur=c}catch(e){}
 lsLoad();refresh();loadSession();render();
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+try{if(sessionStorage.getItem('cuisine-refresh')){sessionStorage.removeItem('cuisine-refresh');setTimeout(()=>flash('Tout est à jour'),400)}}catch(e){}
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+  let reloaded=false;const hadCtrl=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadCtrl&&!reloaded&&!document.querySelector('.sheet.on')){reloaded=true;location.reload()}});
+}
 if(session){syncNow().then(loadFoyerInfo)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncNow()});
 window.addEventListener('online',syncNow);
