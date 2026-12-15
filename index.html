@@ -75,6 +75,12 @@ li.no .qty span{color:var(--red)}
 .addf input{flex:1;padding:8px 10px;border:0;background:none;font-size:16px;min-height:42px}
 .addf input:focus-visible{outline:0}
 .addf select{padding:0 6px;border:0;border-radius:10px;background:var(--bg);min-height:42px;font-size:14px;color:var(--mute);max-width:130px}
+.catsel{max-width:120px;padding:0 6px;min-height:36px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:13px;color:var(--mute)}
+li .nm input{min-width:0}
+@media(max-width:480px){li.ed{flex-wrap:wrap;padding-top:12px;padding-bottom:12px}li.ed .nm{flex-basis:calc(100% - 24px)}li.ed .catsel{flex:1;max-width:none;margin-left:20px}}
+.rg{display:flex;gap:6px;align-items:center;margin-top:8px}
+.rg input{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px;min-height:42px}
+.rg small{flex:none;color:var(--mute);font-size:12px;max-width:110px;line-height:1.2}
 .mic{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--pch);display:grid;place-items:center}
 .mic svg{width:22px;height:22px;fill:none;stroke:var(--acc);stroke-width:1.9;stroke-linecap:round}
 .mic.on{background:var(--acc);animation:pulse 1.2s ease-in-out infinite}.mic.on svg{stroke:var(--acctx)}
@@ -180,6 +186,8 @@ li.day{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;padding:12
   <h3><span>Réglages</span><button class="link" id="setClose">Fermer</button></h3>
   <h4>Liste partagée</h4>
   <div class="box" id="share"><p class="meta">Chargement…</p></div>
+  <h4>Rangements</h4>
+  <div class="box" id="rgBox"></div>
   <h4>Apparence</h4>
   <div class="box"><div class="chips" id="themeC" style="margin:0">
     <button class="chip" data-theme-set="auto">Automatique</button><button class="chip" data-theme-set="light">Clair</button><button class="chip" data-theme-set="dark">Sombre</button>
@@ -198,7 +206,10 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const CFG=window.CUISINE_CONFIG||{};
 const LS_KEY='cuisine-v1',SESS_KEY='cuisine-session',REM_KEY='cuisine-rappel',FOYER_KEY='cuisine-foyer';
 const FN=(CFG.url||'')+'/functions/v1/Cuisine';
-const CATS=[['frais','Frigo'],['legumes','Fruits & légumes'],['epicerie','Placard'],['surgele','Congélateur'],['autre','Autres']];
+const CATS_DEF=[['frais','Frigo'],['legumes','Fruits & légumes'],['epicerie','Placard'],['surgele','Congélateur'],['autre','Autres']];
+const CAT_FIXE={surgele:'sert au rappel de décongélation',autre:'reçoit les aliments sans rangement'};
+let CATS=CATS_DEF.slice();
+const catOf=i=>CATS.some(c=>c[0]===i.cat)?i.cat:'autre';
 const TYPES=['Rapide','Plat complet','Léger','Végétarien','Dessert'];
 const DAYS=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
 const BASICS=['sel','poivre','huile','eau','huile d olive'];
@@ -226,9 +237,12 @@ function loadSession(){try{session=JSON.parse(localStorage.getItem(SESS_KEY)||'n
 function saveSession(x){session=x;try{x?localStorage.setItem(SESS_KEY,JSON.stringify(x)):localStorage.removeItem(SESS_KEY)}catch(e){}}
 const nowIso=()=>new Date().toISOString();
 function refresh(){
-  const m={aliments:new Map(),plats:new Map(),planning:new Map(),iaweek:new Map(),decongele:new Map()};
+  const m={aliments:new Map(),plats:new Map(),planning:new Map(),iaweek:new Map(),decongele:new Map(),reglages:new Map()};
   for(const [k,d] of Object.entries(store.docs)){if(!d||d.deleted||!d.data)continue;const i=k.indexOf('/'),c=k.slice(0,i);if(m[c])m[c].set(k.slice(i+1),d.data)}
   al=m.aliments;pl=m.plats;plan=m.planning;iaw=m.iaweek;dec=m.decongele;
+  const r=m.reglages.get('rangements');
+  CATS=r&&Array.isArray(r.list)&&r.list.length?r.list.filter(c=>Array.isArray(c)&&c[0]&&c[1]).map(c=>[String(c[0]),String(c[1])]):CATS_DEF.slice();
+  for(const f of ['surgele','autre'])if(!CATS.some(c=>c[0]===f))CATS.push(CATS_DEF.find(c=>c[0]===f));
 }
 function put(coll,id,data){store.docs[coll+'/'+id]={data,updated:nowIso(),deleted:false};store.pending[coll+'/'+id]=1;lsSave();refresh();render();schedule()}
 function drop(coll,id){store.docs[coll+'/'+id]={data:null,updated:nowIso(),deleted:true};store.pending[coll+'/'+id]=1;lsSave();refresh();render();schedule()}
@@ -343,13 +357,13 @@ setInterval(renderThaw,60000);
 const remTxt=()=>rem.on?`${OFFS.find(o=>o[0]===rem.days_before)[1]}, à ${rem.remind_at.replace(':','h')}`:'désactivé';
 
 /* ---------- vues ---------- */
-const catSel=sel=>CATS.map(([v,l])=>`<option value="${v}"${v===sel?' selected':''}>${l}</option>`).join('');
-function grouped(rows,f){return CATS.map(([c,t])=>{const r=rows.filter(i=>(i.cat||'autre')===c);return r.length?`<h2><span>${t}</span><span>${r.length}</span></h2><ul>${r.map(f).join('')}</ul>`:''}).join('')}
+const catSel=sel=>CATS.map(([v,l])=>`<option value="${esc(v)}"${v===sel?' selected':''}>${esc(l)}</option>`).join('');
+function grouped(rows,f){return CATS.map(([c,t])=>{const r=rows.filter(i=>catOf(i)===c);return r.length?`<h2><span>${esc(t)}</span><span>${r.length}</span></h2><ul>${r.map(f).join('')}</ul>`:''}).join('')}
 function alRow(i){
   const nm=editing?`<input data-ren="${esc(i.id)}" value="${esc(i.name)}" aria-label="Renommer">`:esc(i.name);
-  const ctl=editing?`<button class="del" data-a="aldel" data-id="${esc(i.id)}">Suppr.</button>`:
+  const ctl=editing?`<select class="catsel" data-cat="${esc(i.id)}" aria-label="Rangement de ${esc(i.name)}">${catSel(catOf(i))}</select><button class="del" data-a="aldel" data-id="${esc(i.id)}">Suppr.</button>`:
     `<div class="qty"><button data-a="dec" data-id="${esc(i.id)}" aria-label="Moins">−</button><span>${esc(i.qty??0)}</span><button data-a="inc" data-id="${esc(i.id)}" aria-label="Plus">+</button></div>`;
-  return `<li class="dot ${i.qty>0?'yes':'no'}"><div class="nm">${nm}</div>${ctl}</li>`;
+  return `<li class="dot ${i.qty>0?'yes':'no'}${editing?' ed':''}"><div class="nm">${nm}</div>${ctl}</li>`;
 }
 function vStock(){
   const all=alList();
@@ -486,7 +500,7 @@ async function voiceAdd(text,mode){
   let items=[];
   try{
     const j=await ask(`Une personne a dicté cette phrase pour ${mode==='courses'?'sa liste de courses':'ajouter des aliments à son stock de cuisine'} : « ${text} ».
-Sépare chaque produit. Pour chacun donne : le nom court en français avec une majuscule (sans la quantité ni le conditionnement), la quantité (nombre entier, 1 si rien n'est dit ; pour « un paquet de », compte 1), et le rangement parmi : frais (frigo : viande, laitages, œufs, fromage…), legumes (fruits et légumes frais), epicerie (placard : pâtes, riz, conserves, pain, sucre…), surgele (congélateur, ou si la personne dit congelé/surgelé), autre.
+Sépare chaque produit. Pour chacun donne : le nom court en français avec une majuscule (sans la quantité ni le conditionnement), la quantité (nombre entier, 1 si rien n'est dit ; pour « un paquet de », compte 1), et le rangement parmi ces identifiants : ${CATS.map(([id,l])=>id+' ('+l+(id==='frais'?' : viande, laitages, œufs, fromage…':id==='legumes'?' : fruits et légumes frais':id==='epicerie'?' : pâtes, riz, conserves, pain, sucre…':id==='surgele'?' : ou si la personne dit congelé/surgelé':'')+')').join(', ')}.
 Réponds uniquement avec ce JSON : {"items":[{"nom":"Pâtes","qte":2,"cat":"epicerie"}]}`);
     items=(j.items||[]).map(x=>({nom:String(x.nom||'').trim(),qte:Math.max(1,Math.round(+x.qte)||1),cat:CATS.some(c=>c[0]===x.cat)?x.cat:''})).filter(x=>x.nom);
   }catch(e){items=simpleParse(text)}
@@ -647,6 +661,7 @@ document.addEventListener('submit',e=>{
 });
 document.addEventListener('change',e=>{
   const t=e.target;
+  if(t.dataset?.cat){patch('aliments',t.dataset.cat,{cat:t.value});flash('Rangé dans « '+(CATS.find(c=>c[0]===t.value)||[,''])[1]+' »');return}
   if(t.id==='rH'||t.id==='rM'){rem.remind_at=$('rH').value+':'+$('rM').value;rem.on=true;saveRem();return}
   const id=t.dataset?.ren;if(!id)return;const v=t.value.trim();
   if(v&&v!==al.get(id)?.name)patch('aliments',id,{name:v});
@@ -713,7 +728,32 @@ $('refresh').onclick=async()=>{
   await syncNow();loadFoyerInfo();
   b.classList.remove('on');flash(syncErr?syncErr:'Tout est à jour');
 };
-$('gear').onclick=()=>{$('setS').classList.add('on');renderShare();loadFoyerInfo()};
+$('gear').onclick=()=>{$('setS').classList.add('on');renderShare();renderRg();loadFoyerInfo()};
+function saveCats(list,msg){put('reglages','rangements',{list});renderRg();if(msg)flash(msg)}
+function renderRg(){
+  const el=$('rgBox');if(!el)return;
+  el.innerHTML=`<p class="meta" style="margin:0">Partagés avec ta liste. Pour changer le rangement d'un aliment : Stock → Modifier.</p>`+
+  CATS.map(([id,l],k)=>`<div class="rg"><input data-rgren="${esc(id)}" value="${esc(l)}" aria-label="Nom du rangement">${CAT_FIXE[id]?`<small>${CAT_FIXE[id]}</small>`:`<button class="del" data-rgdel="${esc(id)}">Suppr.</button>`}</div>`).join('')+
+  `<form class="rg" id="rgAdd"><input id="rgN" placeholder="Nouveau rangement (ex. Cave, Bar…)" autocomplete="off" maxlength="30"><button class="btn">Ajouter</button></form>`;
+}
+$('rgBox').addEventListener('change',e=>{
+  const id=e.target.dataset.rgren;if(!id)return;const v=e.target.value.trim();
+  if(!v){renderRg();return}
+  saveCats(CATS.map(c=>c[0]===id?[c[0],v]:c),'Rangement renommé');
+});
+$('rgBox').addEventListener('click',e=>{
+  const b=e.target.closest('[data-rgdel]');if(!b)return;const id=b.dataset.rgdel;
+  const n=alList().filter(a=>a.cat===id).length;
+  if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent=n?`Oui (${n} → Autres)`:'Confirmer';return}
+  alList().filter(a=>a.cat===id).forEach(a=>patch('aliments',a.id,{cat:'autre'}));
+  saveCats(CATS.filter(c=>c[0]!==id),n?`Rangement supprimé : ${n} aliment${n>1?'s':''} passé${n>1?'s':''} dans Autres`:'Rangement supprimé');
+});
+$('rgBox').addEventListener('submit',e=>{
+  e.preventDefault();e.stopPropagation();const v=$('rgN').value.trim();if(!v)return;
+  if(CATS.some(c=>norm(c[1])===norm(v))){flash('Ce rangement existe déjà');return}
+  const list=CATS.filter(c=>c[0]!=='autre');list.push(['r'+Date.now().toString(36),v]);list.push(CATS.find(c=>c[0]==='autre'));
+  saveCats(list,'« '+v+' » ajouté');
+});
 const closeSet=()=>$('setS').classList.remove('on');
 $('setClose').onclick=closeSet;
 $('setS').addEventListener('click',e=>{if(e.target===$('setS'))closeSet()});
