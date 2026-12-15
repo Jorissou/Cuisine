@@ -85,6 +85,10 @@ li .nm input{min-width:0}
 .mic svg{width:22px;height:22px;fill:none;stroke:var(--acc);stroke-width:1.9;stroke-linecap:round}
 .mic.on{background:var(--acc);animation:pulse 1.2s ease-in-out infinite}.mic.on svg{stroke:var(--acctx)}
 @keyframes pulse{50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--acc) 25%,transparent)}}
+.vlist{list-style:none;margin:6px 0 0;padding:0;background:none;box-shadow:none;border-radius:0}
+.vlist li{min-height:0;padding:4px 0;border:0;gap:8px;flex-wrap:wrap;background:none}
+.vlist em{font-style:normal;color:var(--acc);font-weight:600;margin-left:auto}
+.vlist small{flex-basis:100%;color:var(--mute);font-size:12px}
 .voix{margin-top:8px;padding:10px 14px;border-radius:12px;background:var(--pch);font-size:14px;color:var(--ink)}
 @media(max-width:520px){.addf{flex-wrap:wrap}.addf input{flex-basis:calc(100% - 50px)}.addf select{flex:1;max-width:none}}
 .btn{border:0;border-radius:12px;background:var(--acc);color:var(--acctx);font-weight:600;padding:0 16px;min-height:44px}
@@ -487,7 +491,12 @@ async function ask(prompt){return parse((await fn('ia',{body:{prompt}})).text||'
 /* ---------- ajout à la voix ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let listening='',voiceTxt='',voiceMode='',rec=null;
-function voiceBox(mode){return voiceMode===mode&&voiceTxt?`<div class="voix">${esc(voiceTxt)}</div>`:''}
+let voiceDone=[];
+function voiceBox(mode){
+  if(voiceMode!==mode||!voiceTxt)return '';
+  if(voiceTxt==='Ajouté'&&voiceDone.length)return `<div class="voix"><b>${mode==='courses'?'Ajouté à la liste de courses':'Ajouté au stock'} :</b><ul class="vlist">${voiceDone.map(d=>`<li><span>${esc(d.t)}</span><em>→ ${esc(d.o)}</em>${d.n?`<small>${esc(d.n)}</small>`:''}</li>`).join('')}</ul><button class="link" data-a="voixok" style="padding:4px 0;min-height:0">OK</button></div>`;
+  return `<div class="voix">${esc(voiceTxt)}</div>`;
+}
 const NB={un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6,sept:7,huit:8,neuf:9,dix:10,onze:11,douze:12,quinze:15,vingt:20,trente:30,quarante:40,cinquante:50};
 function simpleParse(t){
   return t.split(/,|;| et | puis /i).map(s=>s.trim()).filter(Boolean).map(s=>{
@@ -507,21 +516,22 @@ Réponds uniquement avec ce JSON : {"items":[{"nom":"Pâtes","qte":2,"cat":"epic
     items=(j.items||[]).map(x=>({nom:String(x.nom||'').trim(),qte:Math.max(1,Math.round(+x.qte)||1),cat:CATS.some(c=>c[0]===x.cat)?x.cat:''})).filter(x=>x.nom);
   }catch(e){items=simpleParse(text)}
   if(!items.length){voiceTxt='Je n\'ai rien compris, réessaie.';render();return}
-  const done=[];
+  const done=[],lab=c=>(CATS.find(x=>x[0]===c)||CATS.find(x=>x[0]==='autre')||['',''])[1];
   for(const it of items){
     const ex=alList().find(a=>norm(a.name)===norm(it.nom));
     if(mode==='courses'){
-      if(ex){if(ex.qty>0)patch('aliments',ex.id,{qty:0})}
-      else put('aliments',uid('i'),{name:it.nom,cat:it.cat||$('addKC')?.value||'autre',qty:0,order:nextOrder()});
-      done.push(it.nom);
+      let cat;
+      if(ex){cat=catOf(ex);if(ex.qty>0)patch('aliments',ex.id,{qty:0})}
+      else{cat=it.cat||$('addKC')?.value||'autre';put('aliments',uid('i'),{name:it.nom,cat,qty:0,order:nextOrder()})}
+      done.push({t:it.nom,o:lab(cat)});
     }else{
-      if(ex)patch('aliments',ex.id,{qty:(ex.qty||0)+it.qte,...(it.cat==='surgele'?{cat:'surgele'}:{})});
-      else put('aliments',uid('i'),{name:it.nom,cat:it.cat||$('addC')?.value||'frais',qty:it.qte,order:nextOrder()});
-      done.push((it.qte>1?it.qte+' ':'')+it.nom);
+      let cat;
+      if(ex){cat=it.cat==='surgele'?'surgele':catOf(ex);patch('aliments',ex.id,{qty:(ex.qty||0)+it.qte,...(it.cat==='surgele'?{cat:'surgele'}:{})});done.push({t:'+'+it.qte+' '+it.nom,o:lab(cat),n:'déjà là, maintenant '+((ex.qty||0)+it.qte)})}
+      else{cat=it.cat||$('addC')?.value||'frais';put('aliments',uid('i'),{name:it.nom,cat,qty:it.qte,order:nextOrder()});done.push({t:(it.qte>1?it.qte+' ':'')+it.nom,o:lab(cat)})}
     }
   }
-  voiceTxt='Ajouté : '+done.join(', ');render();
-  setTimeout(()=>{if(voiceTxt.startsWith('Ajouté')){voiceTxt='';render()}},6000);
+  voiceDone=done;voiceTxt='Ajouté';render();
+  setTimeout(()=>{if(voiceTxt==='Ajouté'){voiceTxt='';voiceDone=[];render()}},15000);
 }
 function listen(mode){
   if(!SR)return;
@@ -643,6 +653,7 @@ document.addEventListener('click',e=>{
   else if(a==='thawdone'){put('decongele',x,{done:true});flash('Noté, bonne décongélation',()=>put('decongele',x,{done:false}))}
   else if(a==='remoff'){rem.days_before=+x;rem.on=true;saveRem()}
   else if(a==='mic')listen(x);
+  else if(a==='voixok'){voiceTxt='';voiceDone=[];render()}
   else if(a==='non')notifOn();
   else if(a==='ntest')notifTest();
   else if(a==='noff')notifOff();
