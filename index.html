@@ -502,14 +502,14 @@ async function voiceAdd(text,mode){
   let items=[];
   try{
     const j=await ask(`Une personne a dicté cette phrase pour ${mode==='courses'?'sa liste de courses':'ajouter des aliments à son stock de cuisine'} : « ${text} ».
-Sépare chaque produit. Pour chacun donne : le nom court en français avec une majuscule (sans la quantité ni le conditionnement), la quantité (nombre entier, 1 si rien n'est dit ; pour « un paquet de », compte 1), et le rangement parmi ces identifiants : ${CATS.map(([id,l])=>id+' ('+l+(id==='frais'?' : viande, laitages, œufs, fromage…':id==='legumes'?' : fruits et légumes frais':id==='epicerie'?' : pâtes, riz, conserves, pain, sucre…':id==='surgele'?' : ou si la personne dit congelé/surgelé':'')+')').join(', ')}.
+Sépare chaque produit. Pour chacun donne : le nom exact du produit tel que la personne l'a dit, avec tous ses mots descriptifs (par exemple « Beurre mou », « Beurre demi-sel », « Yaourt à la grecque », « Crème légère »), une majuscule au début, en retirant seulement la quantité et le conditionnement (paquet, pot, boîte, barquette…), la quantité (nombre entier, 1 si rien n'est dit ; pour « un paquet de », compte 1), et le rangement parmi ces identifiants : ${CATS.map(([id,l])=>id+' ('+l+(id==='frais'?' : viande, laitages, œufs, fromage…':id==='legumes'?' : fruits et légumes frais':id==='epicerie'?' : pâtes, riz, conserves, pain, sucre…':id==='surgele'?' : ou si la personne dit congelé/surgelé':'')+')').join(', ')}.
 Réponds uniquement avec ce JSON : {"items":[{"nom":"Pâtes","qte":2,"cat":"epicerie"}]}`);
     items=(j.items||[]).map(x=>({nom:String(x.nom||'').trim(),qte:Math.max(1,Math.round(+x.qte)||1),cat:CATS.some(c=>c[0]===x.cat)?x.cat:''})).filter(x=>x.nom);
   }catch(e){items=simpleParse(text)}
   if(!items.length){voiceTxt='Je n\'ai rien compris, réessaie.';render();return}
   const done=[];
   for(const it of items){
-    const ex=alList().find(a=>norm(a.name)===norm(it.nom))||findAl(it.nom);
+    const ex=alList().find(a=>norm(a.name)===norm(it.nom));
     if(mode==='courses'){
       if(ex){if(ex.qty>0)patch('aliments',ex.id,{qty:0})}
       else put('aliments',uid('i'),{name:it.nom,cat:it.cat||$('addKC')?.value||'autre',qty:0,order:nextOrder()});
