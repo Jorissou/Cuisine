@@ -357,6 +357,8 @@ setInterval(renderThaw,60000);
 const remTxt=()=>rem.on?`${OFFS.find(o=>o[0]===rem.days_before)[1]}, à ${rem.remind_at.replace(':','h')}`:'désactivé';
 
 /* ---------- vues ---------- */
+const lastCat=(k,def)=>{let v=def;try{v=localStorage.getItem('cuisine-dernier-'+k)||def}catch(e){}return CATS.some(c=>c[0]===v)?v:def};
+const keepCat=(k,v)=>{try{localStorage.setItem('cuisine-dernier-'+k,v)}catch(e){}};
 const catSel=sel=>CATS.map(([v,l])=>`<option value="${esc(v)}"${v===sel?' selected':''}>${esc(l)}</option>`).join('');
 function grouped(rows,f){return CATS.map(([c,t])=>{const r=rows.filter(i=>catOf(i)===c);return r.length?`<h2><span>${esc(t)}</span><span>${r.length}</span></h2><ul>${r.map(f).join('')}</ul>`:''}).join('')}
 function alRow(i){
@@ -367,13 +369,13 @@ function alRow(i){
 }
 function vStock(){
   const all=alList();
-  return `<form class="addf" id="addS"><input id="addN" placeholder="Ajouter un aliment…" autocomplete="off" aria-label="Nom de l'aliment">${SR?`<button type="button" class="mic${listening==='stock'?' on':''}" data-a="mic" data-x="stock" aria-label="Ajouter à la voix"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>`:''}<select id="addC" aria-label="Rangement">${catSel('frais')}</select><button class="btn">Ajouter</button></form>${voiceBox('stock')}`+
+  return `<form class="addf" id="addS"><input id="addN" placeholder="Ajouter un aliment…" autocomplete="off" aria-label="Nom de l'aliment">${SR?`<button type="button" class="mic${listening==='stock'?' on':''}" data-a="mic" data-x="stock" aria-label="Ajouter à la voix"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>`:''}<select id="addC" aria-label="Rangement">${catSel(lastCat('addC','frais'))}</select><button class="btn">Ajouter</button></form>${voiceBox('stock')}`+
     (all.length?grouped(all,alRow):`<div class="empty">Aucun aliment pour l'instant. Ajoute ce que tu as dans le frigo, le placard et le congélateur.</div>`);
 }
 function vCourses(){
   const m=miss();
   const row=i=>`<li class="dot no"><div class="nm">${esc(i.name)}</div>${editing?`<button class="del" data-a="aldel" data-id="${esc(i.id)}">Suppr.</button>`:`<button class="pill" data-a="bought" data-id="${esc(i.id)}">Acheté</button>`}</li>`;
-  return `<form class="addf" id="addK"><input id="addKN" placeholder="Ajouter à la liste…" autocomplete="off" aria-label="Article à acheter">${SR?`<button type="button" class="mic${listening==='courses'?' on':''}" data-a="mic" data-x="courses" aria-label="Ajouter à la voix"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>`:''}<select id="addKC" aria-label="Rangement">${catSel('epicerie')}</select><button class="btn">Ajouter</button></form>${voiceBox('courses')}`+
+  return `<form class="addf" id="addK"><input id="addKN" placeholder="Ajouter à la liste…" autocomplete="off" aria-label="Article à acheter">${SR?`<button type="button" class="mic${listening==='courses'?' on':''}" data-a="mic" data-x="courses" aria-label="Ajouter à la voix"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>`:''}<select id="addKC" aria-label="Rangement">${catSel(lastCat('addKC','epicerie'))}</select><button class="btn">Ajouter</button></form>${voiceBox('courses')}`+
     (m.length?grouped(m,row)+`<div class="row"><button class="btn ghost" data-a="copy">Copier la liste</button></div>`:`<div class="empty">Rien à acheter. Tout ce qui tombe à 0 arrive ici.</div>`);
 }
 const ingList=ings=>`<ul class="ings">${(ings||[]).map(g=>`<li class="${have(g.n)?'':'no'}"><span>${esc(g.n)}</span>${g.q?`<em>${esc(g.q)}</em>`:''}</li>`).join('')}</ul>`;
@@ -661,6 +663,7 @@ document.addEventListener('submit',e=>{
 });
 document.addEventListener('change',e=>{
   const t=e.target;
+  if(t.id==='addC'||t.id==='addKC'){keepCat(t.id,t.value);return}
   if(t.dataset?.cat){patch('aliments',t.dataset.cat,{cat:t.value});flash('Rangé dans « '+(CATS.find(c=>c[0]===t.value)||[,''])[1]+' »');return}
   if(t.id==='rH'||t.id==='rM'){rem.remind_at=$('rH').value+':'+$('rM').value;rem.on=true;saveRem();return}
   const id=t.dataset?.ren;if(!id)return;const v=t.value.trim();
