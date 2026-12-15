@@ -81,6 +81,9 @@ li .nm input{min-width:0}
 .rg{display:flex;gap:6px;align-items:center;margin-top:8px}
 .rg input{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px;min-height:42px}
 .rg small{flex:none;color:var(--mute);font-size:12px;max-width:110px;line-height:1.2}
+.addq{flex:none}.addq button{width:36px;height:36px;font-size:17px}
+.addq input{width:44px;text-align:center;border:0;background:none;font-weight:700;font-size:17px;padding:0;min-height:36px;-moz-appearance:textfield}
+.addq input::-webkit-inner-spin-button,.addq input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .mic{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--pch);display:grid;place-items:center}
 .mic svg{width:22px;height:22px;fill:none;stroke:var(--acc);stroke-width:1.9;stroke-linecap:round}
 .mic.on{background:var(--acc);animation:pulse 1.2s ease-in-out infinite}.mic.on svg{stroke:var(--acctx)}
@@ -373,7 +376,7 @@ function alRow(i){
 }
 function vStock(){
   const all=alList();
-  return `<form class="addf" id="addS"><input id="addN" placeholder="Ajouter un aliment…" autocomplete="off" aria-label="Nom de l'aliment">${SR?`<button type="button" class="mic${listening==='stock'?' on':''}" data-a="mic" data-x="stock" aria-label="Ajouter à la voix"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>`:''}<select id="addC" aria-label="Rangement">${catSel(lastCat('addC','frais'))}</select><button class="btn">Ajouter</button></form>${voiceBox('stock')}`+
+  return `<form class="addf" id="addS"><input id="addN" placeholder="Ajouter un aliment…" autocomplete="off" aria-label="Nom de l'aliment">${SR?`<button type="button" class="mic${listening==='stock'?' on':''}" data-a="mic" data-x="stock" aria-label="Ajouter à la voix"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>`:''}<select id="addC" aria-label="Rangement">${catSel(lastCat('addC','frais'))}</select><div class="qty addq"><button type="button" data-a="aqm" aria-label="Moins">−</button><input id="addQ" type="number" inputmode="numeric" min="1" max="999" value="${addQty}" aria-label="Quantité"><button type="button" data-a="aqp" aria-label="Plus">+</button></div><button class="btn">Ajouter</button></form>${voiceBox('stock')}`+
     (all.length?grouped(all,alRow):`<div class="empty">Aucun aliment pour l'instant. Ajoute ce que tu as dans le frigo, le placard et le congélateur.</div>`);
 }
 function vCourses(){
@@ -491,7 +494,7 @@ async function ask(prompt){return parse((await fn('ia',{body:{prompt}})).text||'
 /* ---------- ajout à la voix ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let listening='',voiceTxt='',voiceMode='',rec=null;
-let voiceDone=[];
+let voiceDone=[],addQty=1;
 function voiceBox(mode){
   if(voiceMode!==mode||!voiceTxt)return '';
   if(voiceTxt==='Ajouté'&&voiceDone.length)return `<div class="voix"><b>${mode==='courses'?'Ajouté à la liste de courses':'Ajouté au stock'} :</b><ul class="vlist">${voiceDone.map(d=>`<li><span>${esc(d.t)}</span><em>→ ${esc(d.o)}</em>${d.n?`<small>${esc(d.n)}</small>`:''}</li>`).join('')}</ul><button class="link" data-a="voixok" style="padding:4px 0;min-height:0">OK</button></div>`;
@@ -653,6 +656,7 @@ document.addEventListener('click',e=>{
   else if(a==='thawdone'){put('decongele',x,{done:true});flash('Noté, bonne décongélation',()=>put('decongele',x,{done:false}))}
   else if(a==='remoff'){rem.days_before=+x;rem.on=true;saveRem()}
   else if(a==='mic')listen(x);
+  else if(a==='aqm'||a==='aqp'){const i=$('addQ');addQty=Math.max(1,Math.min(999,(parseInt(i.value)||1)+(a==='aqp'?1:-1)));i.value=addQty}
   else if(a==='voixok'){voiceTxt='';voiceDone=[];render()}
   else if(a==='non')notifOn();
   else if(a==='ntest')notifTest();
@@ -662,8 +666,12 @@ document.addEventListener('submit',e=>{
   e.preventDefault();const f=e.target;
   if(f.id==='addS'||f.id==='addK'){
     const k=f.id==='addK',inp=$(k?'addKN':'addN'),name=inp.value.trim();if(!name)return;
-    put('aliments',uid('i'),{name,cat:$(k?'addKC':'addC').value,qty:k?0:1,order:nextOrder()});
-    $(k?'addKN':'addN').value='';$(k?'addKN':'addN').focus();flash(`« ${name} » ajouté`);
+    const q=k?0:Math.max(1,Math.min(999,parseInt($('addQ').value)||1)),cat=$(k?'addKC':'addC').value;
+    const ex=alList().find(a=>norm(a.name)===norm(name));
+    if(ex&&!k){patch('aliments',ex.id,{qty:(ex.qty||0)+q});flash(`« ${ex.name} » : +${q}, maintenant ${(ex.qty||0)+q}`)}
+    else if(ex&&k){patch('aliments',ex.id,{qty:0});flash(`« ${ex.name} » mis dans la liste de courses`)}
+    else{put('aliments',uid('i'),{name,cat,qty:q,order:nextOrder()});flash(k?`« ${name} » ajouté`:`${q} × « ${name} » ajouté`)}
+    addQty=1;$(k?'addKN':'addN').value='';if($('addQ'))$('addQ').value=1;$(k?'addKN':'addN').focus();
   }else if(f.id==='pf'){
     const name=$('pfN').value.trim();if(!name)return;
     const ings=[...f.querySelectorAll('.chip[aria-pressed=true]')].map(c=>({n:c.dataset.x,q:''})).concat($('pfX').value.split(',').map(s=>s.trim()).filter(Boolean).map(n=>({n,q:''})));
@@ -675,6 +683,7 @@ document.addEventListener('submit',e=>{
 document.addEventListener('change',e=>{
   const t=e.target;
   if(t.id==='addC'||t.id==='addKC'){keepCat(t.id,t.value);return}
+  if(t.id==='addQ'){addQty=Math.max(1,Math.min(999,parseInt(t.value)||1));t.value=addQty;return}
   if(t.dataset?.cat){patch('aliments',t.dataset.cat,{cat:t.value});flash('Rangé dans « '+(CATS.find(c=>c[0]===t.value)||[,''])[1]+' »');return}
   if(t.id==='rH'||t.id==='rM'){rem.remind_at=$('rH').value+':'+$('rM').value;rem.on=true;saveRem();return}
   const id=t.dataset?.ren;if(!id)return;const v=t.value.trim();
