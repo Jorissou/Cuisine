@@ -75,7 +75,12 @@ li.no .qty span{color:var(--red)}
 .addf input{flex:1;padding:8px 10px;border:0;background:none;font-size:16px;min-height:42px}
 .addf input:focus-visible{outline:0}
 .addf select{padding:0 6px;border:0;border-radius:10px;background:var(--bg);min-height:42px;font-size:14px;color:var(--mute);max-width:130px}
-@media(max-width:520px){.addf{flex-wrap:wrap}.addf input{flex-basis:100%}.addf select{flex:1;max-width:none}}
+.mic{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--pch);display:grid;place-items:center}
+.mic svg{width:22px;height:22px;fill:none;stroke:var(--acc);stroke-width:1.9;stroke-linecap:round}
+.mic.on{background:var(--acc);animation:pulse 1.2s ease-in-out infinite}.mic.on svg{stroke:var(--acctx)}
+@keyframes pulse{50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--acc) 25%,transparent)}}
+.voix{margin-top:8px;padding:10px 14px;border-radius:12px;background:var(--pch);font-size:14px;color:var(--ink)}
+@media(max-width:520px){.addf{flex-wrap:wrap}.addf input{flex-basis:calc(100% - 50px)}.addf select{flex:1;max-width:none}}
 .btn{border:0;border-radius:12px;background:var(--acc);color:var(--acctx);font-weight:600;padding:0 16px;min-height:44px}
 .btn.soft{background:var(--grnbg);color:var(--grn)}
 .btn.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line)}
@@ -348,13 +353,13 @@ function alRow(i){
 }
 function vStock(){
   const all=alList();
-  return `<form class="addf" id="addS"><input id="addN" placeholder="Ajouter un aliment…" autocomplete="off" aria-label="Nom de l'aliment"><select id="addC" aria-label="Rangement">${catSel('frais')}</select><button class="btn">Ajouter</button></form>`+
+  return `<form class="addf" id="addS"><input id="addN" placeholder="Ajouter un aliment…" autocomplete="off" aria-label="Nom de l'aliment">${SR?`<button type="button" class="mic${listening==='stock'?' on':''}" data-a="mic" data-x="stock" aria-label="Ajouter à la voix"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>`:''}<select id="addC" aria-label="Rangement">${catSel('frais')}</select><button class="btn">Ajouter</button></form>${voiceBox('stock')}`+
     (all.length?grouped(all,alRow):`<div class="empty">Aucun aliment pour l'instant. Ajoute ce que tu as dans le frigo, le placard et le congélateur.</div>`);
 }
 function vCourses(){
   const m=miss();
   const row=i=>`<li class="dot no"><div class="nm">${esc(i.name)}</div>${editing?`<button class="del" data-a="aldel" data-id="${esc(i.id)}">Suppr.</button>`:`<button class="pill" data-a="bought" data-id="${esc(i.id)}">Acheté</button>`}</li>`;
-  return `<form class="addf" id="addK"><input id="addKN" placeholder="Ajouter à la liste…" autocomplete="off" aria-label="Article à acheter"><select id="addKC" aria-label="Rangement">${catSel('epicerie')}</select><button class="btn">Ajouter</button></form>`+
+  return `<form class="addf" id="addK"><input id="addKN" placeholder="Ajouter à la liste…" autocomplete="off" aria-label="Article à acheter">${SR?`<button type="button" class="mic${listening==='courses'?' on':''}" data-a="mic" data-x="courses" aria-label="Ajouter à la voix"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>`:''}<select id="addKC" aria-label="Rangement">${catSel('epicerie')}</select><button class="btn">Ajouter</button></form>${voiceBox('courses')}`+
     (m.length?grouped(m,row)+`<div class="row"><button class="btn ghost" data-a="copy">Copier la liste</button></div>`:`<div class="empty">Rien à acheter. Tout ce qui tombe à 0 arrive ici.</div>`);
 }
 const ingList=ings=>`<ul class="ings">${(ings||[]).map(g=>`<li class="${have(g.n)?'':'no'}"><span>${esc(g.n)}</span>${g.q?`<em>${esc(g.q)}</em>`:''}</li>`).join('')}</ul>`;
@@ -462,6 +467,56 @@ function platForm(key){
 function parse(t){const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw new Error('Réponse de l\'IA illisible, réessaie');return JSON.parse(t.slice(a,b+1))}
 const stockTxt=()=>alList().filter(a=>a.qty>0).map(a=>`${a.name} (${a.qty}${a.cat==='surgele'?', congelé':''})`).join(', ')||'presque rien';
 async function ask(prompt){return parse((await fn('ia',{body:{prompt}})).text||'')}
+
+/* ---------- ajout à la voix ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let listening='',voiceTxt='',voiceMode='',rec=null;
+function voiceBox(mode){return voiceMode===mode&&voiceTxt?`<div class="voix">${esc(voiceTxt)}</div>`:''}
+const NB={un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6,sept:7,huit:8,neuf:9,dix:10,onze:11,douze:12,quinze:15,vingt:20,trente:30,quarante:40,cinquante:50};
+function simpleParse(t){
+  return t.split(/,|;| et | puis /i).map(s=>s.trim()).filter(Boolean).map(s=>{
+    let m=s.match(/^(\d+)\s+(.*)$/),q=1,n=s;
+    if(m){q=+m[1];n=m[2]}else{const w=s.split(/\s+/);if(NB[w[0].toLowerCase()]){q=NB[w[0].toLowerCase()];n=w.slice(1).join(' ')}}
+    n=n.replace(/^(paquets?|boîtes?|boites?|pots?|bouteilles?|sachets?|barquettes?|tranches?|kilos?|kg|litres?)\s+(de |d')/i,'').replace(/^(de |d'|des |du )/i,'');
+    return {nom:n.charAt(0).toUpperCase()+n.slice(1),qte:q,cat:/congel/i.test(s)?'surgele':''};
+  }).filter(x=>x.nom);
+}
+async function voiceAdd(text,mode){
+  voiceMode=mode;voiceTxt='« '+text+' » · je range tout ça…';render();
+  let items=[];
+  try{
+    const j=await ask(`Une personne a dicté cette phrase pour ${mode==='courses'?'sa liste de courses':'ajouter des aliments à son stock de cuisine'} : « ${text} ».
+Sépare chaque produit. Pour chacun donne : le nom court en français avec une majuscule (sans la quantité ni le conditionnement), la quantité (nombre entier, 1 si rien n'est dit ; pour « un paquet de », compte 1), et le rangement parmi : frais (frigo : viande, laitages, œufs, fromage…), legumes (fruits et légumes frais), epicerie (placard : pâtes, riz, conserves, pain, sucre…), surgele (congélateur, ou si la personne dit congelé/surgelé), autre.
+Réponds uniquement avec ce JSON : {"items":[{"nom":"Pâtes","qte":2,"cat":"epicerie"}]}`);
+    items=(j.items||[]).map(x=>({nom:String(x.nom||'').trim(),qte:Math.max(1,Math.round(+x.qte)||1),cat:CATS.some(c=>c[0]===x.cat)?x.cat:''})).filter(x=>x.nom);
+  }catch(e){items=simpleParse(text)}
+  if(!items.length){voiceTxt='Je n\'ai rien compris, réessaie.';render();return}
+  const done=[];
+  for(const it of items){
+    const ex=alList().find(a=>norm(a.name)===norm(it.nom))||findAl(it.nom);
+    if(mode==='courses'){
+      if(ex){if(ex.qty>0)patch('aliments',ex.id,{qty:0})}
+      else put('aliments',uid('i'),{name:it.nom,cat:it.cat||$('addKC')?.value||'autre',qty:0,order:nextOrder()});
+      done.push(it.nom);
+    }else{
+      if(ex)patch('aliments',ex.id,{qty:(ex.qty||0)+it.qte,...(it.cat==='surgele'?{cat:'surgele'}:{})});
+      else put('aliments',uid('i'),{name:it.nom,cat:it.cat||$('addC')?.value||'frais',qty:it.qte,order:nextOrder()});
+      done.push((it.qte>1?it.qte+' ':'')+it.nom);
+    }
+  }
+  voiceTxt='Ajouté : '+done.join(', ');render();
+  setTimeout(()=>{if(voiceTxt.startsWith('Ajouté')){voiceTxt='';render()}},6000);
+}
+function listen(mode){
+  if(!SR)return;
+  if(rec){try{rec.stop()}catch(e){}return}
+  rec=new SR();rec.lang='fr-FR';rec.interimResults=true;rec.continuous=false;rec.maxAlternatives=1;
+  let final='';listening=mode;voiceMode=mode;voiceTxt='Je t\'écoute… dis par exemple « deux paquets de pâtes et trois yaourts »';render();
+  rec.onresult=e=>{let t='';for(const r of e.results){t+=r[0].transcript;if(r.isFinal)final=t}voiceTxt='« '+t+' »';const b=document.querySelector('.voix');if(b)b.textContent=voiceTxt};
+  rec.onerror=e=>{voiceTxt=e.error==='not-allowed'||e.error==='service-not-allowed'?'Le micro est bloqué : autorise-le pour cette appli dans les réglages du téléphone.':e.error==='no-speech'?'Je n\'ai rien entendu, réessaie.':'Le micro n\'a pas marché ('+e.error+').'};
+  rec.onend=()=>{rec=null;listening='';const t=final.trim()||(voiceTxt.startsWith('« ')?voiceTxt.slice(2,-2).trim():'');if(t)voiceAdd(t,mode);else render()};
+  try{rec.start()}catch(e){rec=null;listening='';voiceTxt='Le micro n\'a pas pu démarrer.';render()}
+}
 const toIngs=a=>(Array.isArray(a)?a:[]).map(g=>typeof g==='string'?{n:g,q:''}:{n:String(g.nom||g.n||''),q:String(g.quantite||g.q||'')}).filter(g=>g.n);
 const niceErr=m=>/invalid login/i.test(m)?'E-mail ou mot de passe incorrect.':/failed to fetch|network/i.test(m)?'Pas de connexion à Internet.':m;
 async function findPhoto(q,i,n){
@@ -571,6 +626,7 @@ document.addEventListener('click',e=>{
   else if(a==='weekmiss'){const need=new Set();wdays().forEach(d=>['midi','soir'].forEach(m=>{const s=plan.get(ymd(d)+'_'+m),p=s&&pl.get(s.plat);if(p)(p.ings||[]).forEach(g=>need.add(g.n))}));toCourses([...need])}
   else if(a==='thawdone'){put('decongele',x,{done:true});flash('Noté, bonne décongélation',()=>put('decongele',x,{done:false}))}
   else if(a==='remoff'){rem.days_before=+x;rem.on=true;saveRem()}
+  else if(a==='mic')listen(x);
   else if(a==='non')notifOn();
   else if(a==='ntest')notifTest();
   else if(a==='noff')notifOff();
