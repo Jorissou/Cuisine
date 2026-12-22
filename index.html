@@ -226,7 +226,7 @@ let store={docs:{},pending:{},pulledOnce:false},session=null,busySync=false,sync
 try{foyer=localStorage.getItem(FOYER_KEY)||null}catch(e){}
 let al=new Map(),pl=new Map(),plan=new Map(),iaw=new Map(),dec=new Map();
 let tab=['stock','courses','recettes','planning'].includes(new URLSearchParams(location.search).get('vue'))?new URLSearchParams(location.search).get('vue'):'stock';
-let editing=false,lastUndo=null,toastT=null,openPlat=null,rType='Rapide',rPers=2,cur=null,busy='',pMode='moi',aiErr='';
+let claudeMsg='',editing=false,lastUndo=null,toastT=null,openPlat=null,rType='Rapide',rPers=2,cur=null,busy='',pMode='moi',aiErr='';
 const photoBusy=new Set();
 const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -389,10 +389,10 @@ const ingList=ings=>`<ul class="ings">${(ings||[]).map(g=>`<li class="${have(g.n
 const stepList=s=>s&&s.length?`<ol class="steps">${s.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:'';
 function vRecettes(){
   const n=alList().filter(a=>a.qty>0).length;
-  let h=`<div class="card"><h3>Une recette avec ce que j'ai</h3><p class="meta">L'IA regarde tes ${n} aliments en stock et te propose un plat.</p>
+  let h=`<div class="card"><h3>Une recette avec ce que j'ai</h3><p class="meta">Claude regarde tes ${n} aliments en stock et te propose un plat, dans ton abonnement Claude, sans frais en plus. Dis-lui « garde-la » ou « mets-la mardi soir » et il l'enregistre ici.</p>
   <div class="chips">${TYPES.map(t=>`<button class="chip" data-a="type" data-x="${t}" aria-pressed="${t===rType}">${t}</button>`).join('')}</div>
   <div class="pers">Pour <div class="qty"><button data-a="pdec" aria-label="Moins">−</button><span>${rPers}</span><button data-a="pinc" aria-label="Plus">+</button></div> personne${rPers>1?'s':''}</div>
-  <div class="row"><button class="btn" data-a="gen" ${busy?'disabled':''}>${cur?'Une autre idée':'Trouver une recette'}</button></div>
+  <div class="row"><button class="btn" data-a="gen">Demander une recette à Claude</button></div>${claudeMsg?`<p class="wait">${esc(claudeMsg)}</p>`:''}
   ${busy==='gen'?`<p class="wait">L'IA cherche une recette…</p>`:''}${aiErr?`<p class="err">${esc(aiErr)}</p>`:''}</div>`;
   if(cur){
     const nm=cur.ings.filter(g=>!have(g.n)).length;
@@ -406,7 +406,7 @@ function vRecettes(){
     const o=openPlat===p.id,m=(p.ings||[]).filter(g=>!have(g.n)).length,f=frozenIn(p);
     return `<li class="plat"><button data-a="platopen" data-id="${esc(p.id)}" aria-expanded="${o}"><span>${esc(p.name)}${p.src==='ia'?'<b class="tag">IA</b>':''}${f.length?'<b class="tag cold">Congélo</b>':''}</span><small class="meta">${m?`${m} manque`:'prêt'}</small></button>${o?`<div class="body">${photoBox(p.photo,p.id)}${f.length?`<p class="meta" style="margin:0 0 6px">Au congélateur : ${esc(f.join(', '))}</p>`:''}${p.time?`<p class="meta" style="margin:0">${esc(p.time)}</p>`:''}${ingList(p.ings)}${stepList(p.steps)}
     ${busy==='det'+p.id?`<p class="wait">L'IA écrit la recette…</p>`:''}
-    <div class="row"><button class="btn" data-a="platplan" data-id="${esc(p.id)}">Planning</button>${!(p.steps&&p.steps.length)?`<button class="btn soft" data-a="detail" data-id="${esc(p.id)}" ${busy?'disabled':''}>Détailler la recette</button>`:''}${m?`<button class="btn ghost" data-a="platmiss" data-id="${esc(p.id)}">Manquants → courses</button>`:''}<button class="del" data-a="platdel" data-id="${esc(p.id)}">Suppr.</button></div></div>`:''}</li>`}).join('')}</ul>`:`<div class="empty" style="margin-top:0">Garde une recette de l'IA ou crée tes propres plats.</div>`;
+    <div class="row"><button class="btn" data-a="platplan" data-id="${esc(p.id)}">Planning</button>${!(p.steps&&p.steps.length)?`<button class="btn soft" data-a="detail" data-id="${esc(p.id)}" ${busy?'disabled':''}>Recette complète avec Claude</button>`:''}${m?`<button class="btn ghost" data-a="platmiss" data-id="${esc(p.id)}">Manquants → courses</button>`:''}<button class="del" data-a="platdel" data-id="${esc(p.id)}">Suppr.</button></div></div>`:''}</li>`}).join('')}</ul>`:`<div class="empty" style="margin-top:0">Garde une recette de l'IA ou crée tes propres plats.</div>`;
   return h+`<div class="row"><button class="btn ghost" data-a="newplat">+ Créer un plat</button></div>`;
 }
 function vPlanning(){
@@ -422,8 +422,8 @@ function vPlanning(){
     if(need.size)h+=`<div class="row"><button class="btn ghost" data-a="weekmiss">${need.size>1?`Mettre les ${need.size} manquants de la semaine en courses`:'Mettre le manquant de la semaine en courses'}</button></div>`;
   }else{
     const w=iaw.get(wk);
-    h+=`<div class="card" style="margin-top:12px"><h3>Menu proposé par l'IA</h3><p class="meta">Une semaine d'idées midi et soir, faites surtout avec ton stock. Garde celles qui te plaisent : elles vont dans ton planning.</p>
-    <div class="row"><button class="btn" data-a="iagen" ${busy?'disabled':''}>${w?'Refaire des propositions':'Proposer la semaine'}</button>${w?`<button class="btn soft" data-a="iaall">Tout garder dans les cases vides</button>`:''}</div>
+    h+=`<div class="card" style="margin-top:12px"><h3>Menu proposé par Claude</h3><p class="meta">Claude prépare une semaine d'idées midi et soir avec ton stock, dans ton abonnement. Dis-lui lesquelles garder : il les met directement dans ton planning.</p>${claudeMsg?`<p class="wait">${esc(claudeMsg)}</p>`:''}
+    <div class="row"><button class="btn" data-a="iagen" ${busy?'disabled':''}>Demander un menu à Claude</button>${w?`<button class="btn soft" data-a="iaall">Tout garder dans les cases vides</button>`:''}</div>
     ${busy==='week'?`<p class="wait">L'IA prépare le menu de la semaine…</p>`:''}${aiErr?`<p class="err">${esc(aiErr)}</p>`:''}</div>`;
     if(w&&Array.isArray(w.days))h+=`<ul style="margin-top:12px">${ds.map((d,i)=>{const dd=w.days[i]||{};return `<li class="day"><div class="d">${DAYS[i]}<small>${fdate(d)}</small></div><div class="slots">${['midi','soir'].map(m=>{
       const r=dd[m];if(!r||!r.nom)return '';const s=plan.get(ymd(d)+'_'+m),p=s&&pl.get(s.plat),kept=p&&p.name===r.nom;
@@ -489,7 +489,7 @@ function platForm(key){
 /* ---------- IA et photos (via la fonction Supabase « Cuisine ») ---------- */
 function parse(t){const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw new Error('Réponse de l\'IA illisible, réessaie');return JSON.parse(t.slice(a,b+1))}
 const stockTxt=()=>alList().filter(a=>a.qty>0).map(a=>`${a.name} (${a.qty}${a.cat==='surgele'?', congelé':''})`).join(', ')||'presque rien';
-async function ask(prompt){return parse((await fn('ia',{body:{prompt}})).text||'')}
+async function ask(prompt){throw new Error('IA payante désactivée')}  // les recettes passent par l'appli Claude (abonnement)
 
 /* ---------- ajout à la voix ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -506,7 +506,8 @@ function simpleParse(t){
     let m=s.match(/^(\d+)\s+(.*)$/),q=1,n=s;
     if(m){q=+m[1];n=m[2]}else{const w=s.split(/\s+/);if(NB[w[0].toLowerCase()]){q=NB[w[0].toLowerCase()];n=w.slice(1).join(' ')}}
     n=n.replace(/^(paquets?|boîtes?|boites?|pots?|bouteilles?|sachets?|barquettes?|tranches?|kilos?|kg|litres?)\s+(de |d')/i,'').replace(/^(de |d'|des |du )/i,'');
-    return {nom:n.charAt(0).toUpperCase()+n.slice(1),qte:q,cat:/congel/i.test(s)?'surgele':''};
+    const lw=norm(n),cat=/congel|surgel/i.test(s)?'surgele':/(tomate|salade|carotte|pomme|banane|oignon|ail|courgette|poireau|champignon|citron|orange|poire|fraise|legume|fruit|poivron|aubergine|concombre|brocoli|epinard|haricot vert)/.test(lw)?'legumes':/(pate|riz|farine|sucre|conserve|biscuit|cafe|the|huile|vinaigre|sel|pain|cereale|chocolat|semoule|lentille|confiture|sauce)/.test(lw)?'epicerie':/(lait|yaourt|beurre|fromage|creme|oeuf|jambon|viande|poulet|steak|bacon|lardon|saucisse|poisson|gruyere|emmental|mozzarella)/.test(lw)?'frais':'';
+    return {nom:n.charAt(0).toUpperCase()+n.slice(1),qte:q,cat:CATS.some(c=>c[0]===cat)?cat:''};
   }).filter(x=>x.nom);
 }
 async function voiceAdd(text,mode){
@@ -556,40 +557,34 @@ function photoForCur(){}
 function photoForPlat(){}
 const saveCur=()=>{try{localStorage.setItem('cuisine-cur',JSON.stringify(cur))}catch(e){}};
 const JSON_RECETTE=`{"nom":"","temps":"25 min","photo":"2 or 3 English words naming the dish for a photo search, e.g. bacon pasta","ingredients":[{"nom":"","quantite":""}],"etapes":["",""]}`;
-async function gen(){
-  if(busy)return;busy='gen';aiErr='';render();
-  const avoid=[cur?.name,...plList().slice(-8).map(p=>p.name)].filter(Boolean).join(', ');
-  try{
-    const j=await ask(`Tu es un cuisinier familial français. Aliments disponibles à la maison (nom et quantité) : ${stockTxt()}.
-Propose UNE recette de type « ${rType} » pour ${rPers} personne(s), qui utilise surtout ces aliments. Sel, poivre, huile et eau sont toujours disponibles. Limite les ingrédients à acheter (2 au maximum).${avoid?` Ne propose pas : ${avoid}.`:''}
-Réponds uniquement avec ce JSON, sans texte autour : ${JSON_RECETTE}`);
-    cur={name:String(j.nom||'Recette'),time:String(j.temps||''),pers:rPers,photoQ:String(j.photo||''),ings:toIngs(j.ingredients),steps:(j.etapes||[]).map(String)};
-    saveCur();busy='';photoForCur();
-  }catch(e){aiErr=niceErr(e.message)}
-  busy='';render();
+const SUPA_SAVE=()=>`Si je te demande de garder un plat ou de le mettre au planning, enregistre-le dans mon appli Cuisine avec le connecteur Supabase (projet « Budget », id oazgpzpjdtpekgpyqtnr), en insérant dans la table public.cuisine_docs : foyer_id = '${foyer||'?'}', updated_at = now(), deleted = false.
+- Plat : coll = 'plats', id = 'p' suivi de 10 caractères au hasard, data = {"name":"…","time":"25 min","ings":[{"n":"Pâtes","q":"200 g"}],"steps":["…"],"src":"ia","created":<horodatage en millisecondes>}
+- Planning : coll = 'planning', id = 'AAAA-MM-JJ_midi' ou 'AAAA-MM-JJ_soir', data = {"plat":"<id du plat>","date":"AAAA-MM-JJ","m":"midi" ou "soir"} (en remplaçant ce qui y est déjà).
+Pour les noms d'ingrédients, reprends autant que possible les noms exacts de mon stock.`;
+function toClaude(prompt,msg){
+  try{navigator.clipboard&&navigator.clipboard.writeText(prompt).catch(()=>{})}catch(e){}
+  const url='https://claude.ai/new?q='+encodeURIComponent(prompt.slice(0,13000));
+  const w=window.open(url,'_blank');if(!w)location.href=url;
+  aiErr='';claudeMsg=msg||'Demande envoyée à Claude. Si le texte n\'apparaît pas dans Claude, colle-le : il est déjà copié.';render();
 }
-async function detail(id){
-  const p=pl.get(id);if(!p||busy)return;busy='det'+id;aiErr='';render();
-  try{
-    const j=await ask(`Tu es un cuisinier familial français. Écris la recette du plat « ${p.name} » pour 2 personnes${p.ings?.length?`, avec ces ingrédients : ${p.ings.map(g=>g.n).join(', ')}`:''}. Aliments disponibles à la maison : ${stockTxt()}.
-Réponds uniquement avec ce JSON : ${JSON_RECETTE}`);
-    patch('plats',id,{time:String(j.temps||''),ings:toIngs(j.ingredients),steps:(j.etapes||[]).map(String),photoQ:String(j.photo||p.photoQ||'')});
-    busy='';if(!pl.get(id)?.photo)photoForPlat(id);
-  }catch(e){flash(niceErr(e.message))}
-  busy='';render();
+function gen(){
+  const avoid=plList().slice(-8).map(p=>p.name).join(', ');
+  toClaude(`Je suis dans mon appli Cuisine. Voici les aliments que j'ai à la maison (nom et quantité) : ${stockTxt()}.
+Propose-moi UNE recette de type « ${rType} » pour ${rPers} personne(s), qui utilise surtout ces aliments (sel, poivre, huile et eau sont toujours là ; 2 ingrédients à acheter au maximum).${avoid?` Évite : ${avoid}.`:''} Donne le temps, les ingrédients avec quantités et les étapes.
+${SUPA_SAVE()}`);
 }
-async function genWeek(){
-  if(busy)return;busy='week';aiErr='';render();const wk=ymd(ws);
-  try{
-    const j=await ask(`Tu es un cuisinier familial français. Aliments disponibles à la maison (nom et quantité) : ${stockTxt()}.
-Propose un menu pour 7 jours (lundi à dimanche), midi et soir : des plats simples et variés, qui utilisent d'abord ces aliments, sans répéter un plat. Sel, poivre, huile et eau sont toujours disponibles.
-Réponds uniquement avec ce JSON : {"jours":[{"midi":{"nom":"","photo":"2 or 3 English words, e.g. chicken curry","ingredients":["",""]},"soir":{"nom":"","photo":"","ingredients":[""]}}]} avec exactement 7 jours.`);
-    const one=x=>({nom:String(x?.nom||''),photo:String(x?.photo||''),ingredients:(x?.ingredients||[]).map(y=>String(y?.nom||y))});
-    put('iaweek',wk,{week:wk,days:(j.jours||[]).slice(0,7).map(d=>({midi:one(d?.midi),soir:one(d?.soir)}))});
-  }catch(e){aiErr=niceErr(e.message)}
-  busy='';render();
+function detail(id){
+  const p=pl.get(id);if(!p)return;
+  toClaude(`Je suis dans mon appli Cuisine. Écris-moi la recette du plat « ${p.name} » pour 2 personnes${p.ings?.length?`, avec ces ingrédients : ${p.ings.map(g=>g.n).join(', ')}`:''}. Mon stock : ${stockTxt()}.
+Ensuite, mets à jour ce plat dans mon appli : ligne de public.cuisine_docs avec foyer_id = '${foyer||'?'}', coll = 'plats', id = '${id}' : remplace data par {"name":"${p.name.replace(/"/g,'')}","time":"…","ings":[{"n":"…","q":"…"}],"steps":["…"],"src":"${p.src||'moi'}","created":${p.created||Date.now()}} et updated_at = now() (connecteur Supabase, projet « Budget », id oazgpzpjdtpekgpyqtnr).`);
 }
-
+function genWeek(){
+  const ds=wdays();
+  toClaude(`Je suis dans mon appli Cuisine. Voici les aliments que j'ai à la maison : ${stockTxt()}.
+Propose-moi un menu pour la semaine du ${ds[0].toLocaleDateString('fr-FR')} au ${ds[6].toLocaleDateString('fr-FR')}, midi et soir : des plats simples et variés, qui utilisent d'abord ces aliments, sans répéter un plat.
+${SUPA_SAVE()}
+Dates de la semaine : ${ds.map((d,i)=>DAYS[i]+' = '+ymd(d)).join(', ')}.`);
+}
 /* ---------- actions ---------- */
 function newPlat(data){const id=uid('p');put('plats',id,{created:Date.now(),...data});return id}
 function setSlot(key,pid){const [date,m]=key.split('_');put('planning',key,{plat:pid,date,m});if(dec.get(key)?.done)put('decongele',key,{done:false})}

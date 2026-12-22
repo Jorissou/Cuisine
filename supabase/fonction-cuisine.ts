@@ -1,5 +1,5 @@
-// Fonction Supabase « Cuisine » : recettes de l'IA et rappel du congélateur.
-// Secrets à renseigner dans Supabase > Edge Functions > Secrets :
+// Fonction Supabase « Cuisine » : rappel du congélateur.
+// L'IA payante (clé Anthropic) et les photos sont désactivées : les recettes passent par l'appli Claude (abonnement).
 //   ANTHROPIC_API_KEY (recettes de l'IA). Les photos des plats sont désactivées.
 // Les clés du rappel se créent toutes seules au premier usage (table privée cuisine_push_config).
 import webpush from "npm:web-push@3.6.7";
@@ -7,7 +7,6 @@ import postgres from "npm:postgres@3.4.5";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3 });
 const SUPA = Deno.env.get("SUPABASE_URL")!;
-const MODEL = "claude-sonnet-5-5";
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info",
@@ -22,20 +21,6 @@ async function who(req: Request): Promise<string | null> {
   });
   const u = r.ok ? await r.json() : null;
   return u?.id || null;
-}
-
-/* ---------- IA : recettes ---------- */
-async function askClaude(prompt: string) {
-  const key = Deno.env.get("ANTHROPIC_API_KEY");
-  if (!key) throw new Error("Clé Anthropic manquante dans les secrets Supabase");
-  const r = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: MODEL, max_tokens: 3000, messages: [{ role: "user", content: prompt.slice(0, 12000) }] }),
-  });
-  const j = await r.json();
-  if (!r.ok) throw new Error("IA : " + (j?.error?.message || r.status));
-  return (j.content || []).filter((c: { type: string }) => c.type === "text").map((c: { text: string }) => c.text).join("");
 }
 
 /* ---------- Rappel du congélateur ---------- */
@@ -129,12 +114,8 @@ Deno.serve(async (req) => {
     const uid = await who(req);
     if (!uid) return json({ error: "non connecté" }, 401);
 
-    if (action === "ia" && req.method === "POST") {
-      const { prompt } = await req.json();
-      if (!prompt || typeof prompt !== "string") return json({ error: "demande vide" }, 400);
-      return json({ text: await askClaude(prompt) });
-    }
-    // Photos des plats désactivées (elles consommaient du crédit Anthropic) : plus aucune recherche
+    // IA payante et photos coupées : plus aucun appel à l'API Anthropic
+    if (action === "ia") return json({ error: "Les recettes passent maintenant par l'appli Claude (bouton « Demander une recette à Claude »)." }, 410);
     if (action === "photo") return json({ url: null, off: true });
     if (action === "test" && req.method === "POST") {
       const subs = await sql`select endpoint, user_id::text as user_id, sub, days_before from public.cuisine_push_subs where user_id = ${uid}`;
