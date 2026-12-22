@@ -1,6 +1,6 @@
-// Fonction Supabase « Cuisine » : recettes de l'IA, photos des plats et rappel du congélateur.
+// Fonction Supabase « Cuisine » : recettes de l'IA et rappel du congélateur.
 // Secrets à renseigner dans Supabase > Edge Functions > Secrets :
-//   ANTHROPIC_API_KEY (recettes)  ·  PEXELS_API_KEY (photos, facultatif : sans elle, Openverse puis Wikimedia Commons)
+//   ANTHROPIC_API_KEY (recettes de l'IA). Les photos des plats sont désactivées.
 // Les clés du rappel se créent toutes seules au premier usage (table privée cuisine_push_config).
 import webpush from "npm:web-push@3.6.7";
 import postgres from "npm:postgres@3.4.5";
@@ -8,7 +8,6 @@ import postgres from "npm:postgres@3.4.5";
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3 });
 const SUPA = Deno.env.get("SUPABASE_URL")!;
 const MODEL = "claude-sonnet-5-5";
-const VISION_MODEL = "claude-haiku-5-5";
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info",
@@ -37,93 +36,6 @@ async function askClaude(prompt: string) {
   const j = await r.json();
   if (!r.ok) throw new Error("IA : " + (j?.error?.message || r.status));
   return (j.content || []).filter((c: { type: string }) => c.type === "text").map((c: { text: string }) => c.text).join("");
-}
-
-/* ---------- Photos : recherche (Pexels si clé, Openverse, Wikimedia Commons), puis l'IA garde celles qui montrent vraiment le plat ---------- */
-const UA = { "User-Agent": "CuisineApp/1.0 (https://jorissou.github.io/Cuisine/)" };
-type Ph = { url: string; thumb: string; author: string; link: string; source: string };
-async function getJson(u: string, headers: Record<string, string>) {
-  try { const r = await fetch(u, { headers, signal: AbortSignal.timeout(8000) }); return r.ok ? await r.json() : null; } catch { return null; }
-}
-async function pexels(q: string): Promise<Ph[]> {
-  const key = Deno.env.get("PEXELS_API_KEY");
-  if (!key) return [];
-  const j = await getJson("https://api.pexels.com/v1/search?per_page=8&orientation=landscape&query=" + encodeURIComponent(q), { Authorization: key });
-  return (j?.photos || []).map((p: any) => ({ url: p.src?.large || p.src?.medium, thumb: p.src?.small || p.src?.medium, author: p.photographer || "", link: p.url || "", source: "Pexels" }));
-}
-async function openverse(q: string): Promise<Ph[]> {
-  const j = await getJson("https://api.openverse.org/v1/images/?page_size=8&mature=false&category=photograph&q=" + encodeURIComponent(q), UA);
-  return (j?.results || []).filter((p: any) => p.url && /^https:/.test(p.url))
-    .map((p: any) => ({ url: p.url, thumb: p.provider === "flickr" ? String(p.url).replace(/_b\.jpg$/, "_n.jpg") : (p.thumbnail || p.url), author: p.creator || "", link: p.foreign_landing_url || "", source: p.provider === "flickr" ? "Flickr" : "Openverse" }));
-}
-async function commons(q: string): Promise<Ph[]> {
-  const j = await getJson("https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=8&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=1024&gsrsearch=" + encodeURIComponent(q + " filetype:bitmap"), UA);
-  return Object.values(j?.query?.pages || {}).sort((a: any, b: any) => a.index - b.index)
-    .map((p: any) => { const i = p.imageinfo?.[0] || {}; const a = String(i.extmetadata?.Artist?.value || "").replace(/<[^>]*>/g, "").trim();
-      const t = (i.thumburl || "").replace(/\/\d+px-/, "/500px-");
-      return { url: i.thumburl || i.url, thumb: t || i.thumburl || i.url, author: a.slice(0, 60), link: i.descriptionurl || "", source: "Wikimedia" }; })
-    .filter((p: Ph) => p.url && /^https:/.test(p.url));
-}
-const STOP = new Set(["with", "and", "of", "in", "on", "the", "a", "an", "au", "aux", "et", "de", "du", "des", "la", "le", "les", "en", "sauce", "style", "homemade", "easy", "creamy", "simple"]);
-function candidates(q: string) {
-  const w = q.toLowerCase().replace(/[^a-z0-9àâçéèêëîïôûùüÿœ ]/gi, " ").split(/\s+/).filter(Boolean);
-  const k = w.filter((x) => !STOP.has(x));
-  const list = [q, k.join(" "), k.slice(0, 2).join(" "), k.slice(-2).join(" ")];
-  return [...new Set(list.filter((x) => x && x.trim().length > 2))];
-}
-async function gather(q: string) {
-  const seen = new Set<string>(), out: Ph[] = [];
-  for (const c of candidates(q)) {
-    const [a, b, d] = await Promise.all([pexels(c), commons(c), openverse(c)]);
-    for (const p of [...a, ...b, ...d]) if (!seen.has(p.url)) { seen.add(p.url); out.push(p); }
-    if (out.length >= 10) break;
-  }
-  return out.slice(0, 12);
-}
-function b64(buf: Uint8Array) { let s = ""; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000)); return btoa(s); }
-async function thumbData(p: Ph) {
-  try {
-    const r = await fetch(p.thumb, { headers: UA, signal: AbortSignal.timeout(6000) });
-    if (!r.ok) (dbg.codes ||= [] as unknown[] as any).push(r.status);
-    const t = (r.headers.get("content-type") || "").split(";")[0];
-    if (!r.ok || !["image/jpeg", "image/png", "image/webp", "image/gif"].includes(t)) return null;
-    const buf = new Uint8Array(await r.arrayBuffer());
-    if (buf.length > 3_000_000) return null;
-    return { type: t, data: b64(buf) };
-  } catch { return null; }
-}
-// L'IA regarde les photos et renvoie, dans l'ordre, celles qui montrent vraiment le plat
-const dbg: Record<string, unknown> = {};
-async function pick(list: Ph[], dish: string): Promise<Ph[]> {
-  const key = Deno.env.get("ANTHROPIC_API_KEY");
-  if (!key || !list.length) return list;
-  const imgs = await Promise.all(list.map(thumbData));
-  const ok = list.map((p, i) => ({ p, d: imgs[i] })).filter((x) => x.d);
-  dbg.trouvees = list.length; dbg.telechargees = ok.length; dbg.echecs = list.filter((_, i) => !imgs[i]).map((p) => p.thumb).slice(0, 5);
-  if (!ok.length) return [];
-  const content: unknown[] = [];
-  ok.forEach((x, i) => { content.push({ type: "text", text: `Photo ${i}:` }); content.push({ type: "image", source: { type: "base64", media_type: x.d!.type, data: x.d!.data } }); });
-  content.push({ type: "text", text: `Plat recherché : « ${dish} ». Garde seulement les photos où l'on voit clairement ce plat (ou un plat très proche) prêt à manger, en sujet principal : pas de personne au premier plan, pas d'ingrédients crus seuls, pas de texte ou de menu. Réponds uniquement avec ce JSON : {"ok":[numéros du meilleur au moins bon]} ; {"ok":[]} si aucune ne convient.` });
-  try {
-    const r = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: VISION_MODEL, max_tokens: 1500, messages: [{ role: "user", content }] }),
-    });
-    const j = await r.json();
-    if (!r.ok) { dbg.erreur_ia = JSON.stringify(j).slice(0, 300); console.error("tri des photos :", r.status, dbg.erreur_ia); return []; }
-    const t = (j.content || []).map((c: any) => c.text || "").join("");
-    dbg.reponse_ia = t.slice(0, 300); dbg.fin = j.stop_reason; dbg.blocs = (j.content || []).map((c: any) => c.type); dbg.modele = j.model;
-    const m = t.match(/\{[\s\S]*\}/);
-    const idx: number[] = m ? (JSON.parse(m[0]).ok || []) : [];
-    return idx.filter((i) => Number.isInteger(i) && ok[i]).map((i) => ok[i].p);
-  } catch (e) { console.error("tri des photos :", String(e)); return []; }
-}
-async function photo(q: string, dish: string, i = 0) {
-  const good = await pick(await gather(q), dish || q);
-  if (!good.length) return { url: null };
-  const p = good[Math.abs(i) % good.length];
-  return { url: p.url, author: p.author, link: p.link, source: p.source, count: good.length };
 }
 
 /* ---------- Rappel du congélateur ---------- */
@@ -202,14 +114,6 @@ Deno.serve(async (req) => {
   const action = new URL(req.url).searchParams.get("action");
   try {
     if (action === "key") return json({ publicKey: (await config()).public_key });
-    if (action === "debugphoto") {
-      const cfg = await config();
-      if (req.headers.get("x-cron-token") !== cfg.cron_token) return json({ error: "interdit" }, 403);
-      const u = new URL(req.url).searchParams;
-      for (const k of Object.keys(dbg)) delete dbg[k];
-      const res = await photo(u.get("q") || "bacon pasta", u.get("n") || "", 0);
-      return json({ res, dbg });
-    }
 
     if (action === "cron" && req.method === "POST") {
       const cfg = await config();
@@ -230,12 +134,8 @@ Deno.serve(async (req) => {
       if (!prompt || typeof prompt !== "string") return json({ error: "demande vide" }, 400);
       return json({ text: await askClaude(prompt) });
     }
-    if (action === "photo") {
-      const q = new URL(req.url).searchParams.get("q") || "";
-      if (!q) return json({ url: null });
-      const u = new URL(req.url).searchParams;
-      return json(await photo(q, u.get("n") || "", Number(u.get("i")) || 0));
-    }
+    // Photos des plats désactivées (elles consommaient du crédit Anthropic) : plus aucune recherche
+    if (action === "photo") return json({ url: null, off: true });
     if (action === "test" && req.method === "POST") {
       const subs = await sql`select endpoint, user_id::text as user_id, sub, days_before from public.cuisine_push_subs where user_id = ${uid}`;
       return json(await sendTo(subs as unknown as Sub[], parisNow().date, true));
