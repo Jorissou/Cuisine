@@ -1,6 +1,5 @@
-// Fonction Supabase « Cuisine » : rappel du congélateur.
-// L'IA payante (clé Anthropic) et les photos sont désactivées : les recettes passent par l'appli Claude (abonnement).
-//   ANTHROPIC_API_KEY (recettes de l'IA). Les photos des plats sont désactivées.
+// Fonction Supabase « Cuisine » : recettes avec l'IA gratuite de Google (Gemini) et rappel du congélateur.
+// Secret à renseigner : GEMINI_API_KEY (gratuite sur aistudio.google.com). Plus aucun appel à l'API Anthropic payante.
 // Les clés du rappel se créent toutes seules au premier usage (table privée cuisine_push_config).
 import webpush from "npm:web-push@3.6.7";
 import postgres from "npm:postgres@3.4.5";
@@ -21,6 +20,27 @@ async function who(req: Request): Promise<string | null> {
   });
   const u = r.ok ? await r.json() : null;
   return u?.id || null;
+}
+
+/* ---------- IA gratuite : Google Gemini (clé gratuite GEMINI_API_KEY) ---------- */
+const GEMINI_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash", "gemini-2.0-flash"];
+async function askGemini(prompt: string) {
+  const key = Deno.env.get("GEMINI_API_KEY");
+  if (!key) throw new Error("Clé Gemini manquante : ajoute GEMINI_API_KEY dans les secrets Supabase");
+  let last = "";
+  for (const m of GEMINI_MODELS) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt.slice(0, 12000) }] }], generationConfig: { responseMimeType: "application/json", temperature: 0.9 } }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) return (j.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || "").join("");
+    last = j?.error?.message || String(r.status);
+    if (r.status === 400 || r.status === 401 || r.status === 403) throw new Error("IA : " + last);
+    if (r.status === 429) throw new Error("L'IA gratuite est très demandée, réessaie dans une minute.");
+  }
+  throw new Error("IA : " + last);
 }
 
 /* ---------- Rappel du congélateur ---------- */
@@ -115,7 +135,11 @@ Deno.serve(async (req) => {
     if (!uid) return json({ error: "non connecté" }, 401);
 
     // IA payante et photos coupées : plus aucun appel à l'API Anthropic
-    if (action === "ia") return json({ error: "Les recettes passent maintenant par l'appli Claude (bouton « Demander une recette à Claude »)." }, 410);
+    if (action === "ia" && req.method === "POST") {
+      const { prompt } = await req.json();
+      if (!prompt || typeof prompt !== "string") return json({ error: "demande vide" }, 400);
+      return json({ text: await askGemini(prompt) });
+    }
     if (action === "photo") return json({ url: null, off: true });
     if (action === "test" && req.method === "POST") {
       const subs = await sql`select endpoint, user_id::text as user_id, sub, days_before from public.cuisine_push_subs where user_id = ${uid}`;

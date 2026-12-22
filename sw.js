@@ -1,4 +1,4 @@
-var CACHE='cuisine-v14';
+var CACHE='cuisine-v15';
 var FILES=['./','index.html','config.js','manifest.json','icon-cuisine-192.png','icon-cuisine-512.png','apple-touch-icon-cuisine.png','badge.png'];
 self.addEventListener('install',function(e){e.waitUntil(caches.open(CACHE).then(function(c){return c.addAll(FILES)}).then(function(){return self.skipWaiting()}))});
 self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(ks){return Promise.all(ks.filter(function(k){return k.indexOf('cuisine-')===0&&k!==CACHE}).map(function(k){return caches.delete(k)}))}).then(function(){return self.clients.claim()}))});
